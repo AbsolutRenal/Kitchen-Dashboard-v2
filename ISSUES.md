@@ -18,11 +18,20 @@ risk; close it with the commit and the test that proves the fix.
 - V2 direction: test P2 on the Pi. Keep the in-page SDK if sound works,
   otherwise librespot/Raspotify + Web API (ADR-002).
 
-### BUG-001 Tapping the music bubble opens the Music tab
-- From V1, reported three times. V2 must fix it by design (bubble is a real
-  `<button>`, separated from the tab pill) **and** prove it with an automated
-  touch test at 800×480. Not started: belongs to step 3 (foundation).
+### RISK-003 Background photo missing
+- `src/frontend/assets/background.jpg` from V1 is not in the repository yet;
+  the gradient fallback is shown meanwhile. Waiting for the file from the user.
 
 ## Closed
 
-(none yet)
+### BUG-001 Tapping the music bubble opens the Music tab
+- Fixed by design in V2: the bubble is its own `<button>`, no code path from
+  it reaches navigation, front end served with `no-cache` (stale JS was a
+  suspect in V1). Proven by « BUG-001 » tests: 30 touch taps including the
+  edge next to the Musique tab, on every tab. To confirm on the Pi's screen.
+
+### KB-001 Field hidden when the keyboard is reopened quickly
+- Found by the tests: reopening the keyboard during the close animation
+  measured the field mid-animation and did not lift it. Fixed in
+  `keyboard.js` (measure without the current transform); covered by
+  « C5: reopening the keyboard right after closing it ».

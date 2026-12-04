@@ -8,7 +8,7 @@ __pycache__/
 *.pyc
 
 # Node / test tooling
-node_modules/
+node_modules
 test-results/
 
 # Prototypes runtime data (own SQLite, Chromium profile)
@@ -17,3 +17,4 @@ prototypes/.venv/
 
 .DS_Store
 prototypes/tests/.fixtures/
+tests/fixtures/.downloaded/

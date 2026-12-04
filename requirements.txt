@@ -1,0 +1,7 @@
+# Python 3.10+ (Raspberry Pi OS Bookworm has 3.11; macOS's built-in python3 is 3.9: too old)
+flask>=3.0,<4
+requests>=2.31,<3
+waitress>=3.0,<4
+recipe-scrapers==15.14.0
+beautifulsoup4>=4.12
+lxml>=5

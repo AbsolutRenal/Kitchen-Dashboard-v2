@@ -1,37 +1,41 @@
 # Kitchen Dashboard V2
 
 Full-screen touch web app for a Raspberry Pi 4 with a 800×480 screen, on the
-kitchen wall: search, save and reopen recipes, and control Spotify. V2 is a
-rewrite of V1, keeping its design, its behaviour rules (C1 to C21) and its
-configuration (`.env` names, port 5000, Spotify redirect URI
-`http://127.0.0.1:5000/api/spotify/callback`, `data/`, Pi paths and services).
+kitchen wall: search recipes and read them as clean text, save them, and
+control Spotify. V2 is a rewrite of V1 that keeps its design, its behaviour
+rules (C1 to C21) and its configuration (`.env` names, port 5000, Spotify
+redirect URI `http://127.0.0.1:5000/api/spotify/callback`, `data/`, Pi paths
+and services), so it can replace V1 on the Pi without reconfiguring anything.
 
 UI text is in French; code and docs are in English.
 
+## Try it
+
+```bash
+bash scripts/run.sh --demo     # Mac or Pi: app + 800×480 window, fake music
+```
+
+Details, Spotify and the Pi: see [INSTALL.md](INSTALL.md).
+
 ## Status
 
-Step 1 of 6: **risk prototypes**. See `docs/prototypes.md`.
-
-| Step | State |
+| Step (V1 doc, section 13) | State |
 |---|---|
-| 1. Risk prototypes: recipes shown as text inside the dashboard, real Spotify sound on the Pi | Prototypes ready, automated checks pass, waiting for the Pi test |
-| 2. Standalone 800×480 HTML mockup of every screen, validated by the user | Not started |
-| 3. Foundation: backend, favourites, navigation, keyboard, bubble + mini player, behaviour tests | Not started |
-| 4. Full Spotify (incl. search), local recipes, AI suggestions, timers | Not started |
-| 5. Kiosk install, fixed deploy hook, V1 → V2 migration script, tested on the Pi | Not started |
+| 1. Risk prototypes | Recipes: validated by the user on the Mac. Spotify sound on the Pi: to test |
+| 2. 800×480 mockup | Replaced by the real app, reviewed directly (user's choice) |
+| 3. Foundation: backend, favourites, navigation, keyboard, bubble + mini player, behaviour tests | **Done**, 21 behaviour tests + 15 backend tests |
+| 4. Full Spotify (incl. search), local recipes, AI suggestions, timers | Spotify and local recipes done, to test on the Pi; AI suggestions and timers to do |
+| 5. Kiosk install, fixed deploy hook, V1 → V2 migration script | To do |
 | 6. Leap Motion | Later |
 
 ## Layout
 
 ```
-docs/
-  decisions/        architecture decisions (ADR-001 recipes from the web, ADR-002 Spotify audio)
-  prototypes.md     how to run the prototypes on the Pi + checklists
-prototypes/         throwaway step-1 code (server, recipe extraction, tests)
+src/backend/        Flask app (app.py), SQLite (db.py), recipe search + extraction (recipes_core.py), routes/
+src/frontend/       index.html, css/main.css, js/ (ES modules, no build step), assets/ (fonts, background)
+tests/              backend (pytest), e2e behaviour tests (Playwright, 800×480 touch), fixtures
+scripts/run.sh      dev launcher (Mac and Pi)
+docs/               architecture, behaviour rules ↔ tests, decisions (ADR), prototypes
+prototypes/         step-1 prototypes, kept for the Spotify/Widevine check on the Pi
 ISSUES.md           bugs and open risks
 ```
-
-## Reference
-
-The full V1 documentation (spec for this V2) is kept outside the repository,
-in the project's `Docs/` folder.
