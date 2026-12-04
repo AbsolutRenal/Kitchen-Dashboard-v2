@@ -1,0 +1,12 @@
+{
+  "name": "kitchen-dashboard-v2-prototype-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:webview": "node webview.test.mjs",
+    "test:spotify": "node spotify.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}

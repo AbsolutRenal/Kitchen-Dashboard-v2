@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=800, height=480, initial-scale=1">
+<title>Prototype Spotify</title>
+<link rel="stylesheet" href="/static/proto.css">
+<style>
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }
+  .checks li { min-height: 28px !important; }
+  #log { font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; margin: 0; }
+  #now { display: flex; gap: 10px; align-items: center; min-height: 64px; }
+  #now img { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; background: #222; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content: space-between">
+    <h1>Prototype 2 · Son Spotify dans Chromium</h1>
+    <a class="btn" href="/" style="display:flex;align-items:center;text-decoration:none">← Prototype webview</a>
+  </div>
+  <div class="grid">
+    <section class="panel scroll">
+      <ul class="list checks">
+        <li id="c-widevine">⏳ Module DRM Widevine</li>
+        <li id="c-config">⏳ Clés Spotify (.env)</li>
+        <li id="c-token">⏳ Connexion Spotify (jeton)</li>
+        <li id="c-sdk">⏳ Web Playback SDK prêt</li>
+        <li id="c-audio">⏳ Son audible (à confirmer à l'oreille)</li>
+      </ul>
+      <div class="row" style="margin-top:8px">
+        <button id="login" style="display:none">→ Se connecter à Spotify</button>
+        <button id="play" class="primary" disabled>▶ Jouer sur ce Pi</button>
+      </div>
+      <div id="now" style="margin-top:8px">
+        <img id="art" alt="">
+        <div><div id="title" class="muted">Rien en cours</div><div id="artist" class="muted"></div></div>
+      </div>
+      <div class="row">
+        <button id="prev" disabled>⏮</button>
+        <button id="toggle" disabled>⏯</button>
+        <button id="next" disabled>⏭</button>
+        <input id="vol" type="range" min="0" max="1" step="0.05" value="0.8" style="flex:1;min-height:0">
+      </div>
+    </section>
+    <section class="panel scroll" style="display:flex;flex-direction:column;gap:8px">
+      <div class="row" style="justify-content:space-between">
+        <strong>Appareils Spotify Connect</strong>
+        <button id="refresh-devices" disabled>↻</button>
+      </div>
+      <p class="muted" style="margin:0">Plan B : un appareil « raspotify » sur le Pi joue le son sans le navigateur.</p>
+      <ul id="devices" class="list"></ul>
+      <pre id="log"></pre>
+    </section>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const log = (...a) => {
+    const line = new Date().toLocaleTimeString('fr-FR') + ' ' + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ');
+    $('log').textContent = line + '\n' + $('log').textContent;
+    console.log('[proto-spotify]', ...a);
+  };
+  const mark = (id, ok, text) => {
+    const el = $(id);
+    el.textContent = (ok === true ? '✅ ' : ok === false ? '❌ ' : '⚠️ ') + text;
+    el.className = ok === true ? 'ok' : ok === false ? 'ko' : 'warn';
+  };
+  window.protoResults = {};   // read by the automated test
+
+  // 1. Widevine: without it the Web Playback SDK can never produce sound.
+  async function checkWidevine() {
+    try {
+      await navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{
+        initDataTypes: ['cenc'],
+        audioCapabilities: [{ contentType: 'audio/mp4; codecs="mp4a.40.2"' }],
+      }]);
+      mark('c-widevine', true, 'Widevine disponible');
+      protoResults.widevine = true;
+    } catch (e) {
+      mark('c-widevine', false, 'Widevine absent : ' + e.message + ' (installer libwidevinecdm0)');
+      protoResults.widevine = false;
+    }
+  }
+
+  let token = null, deviceId = null, player = null;
+  async function getToken() {
+    const r = await fetch('/api/spotify/token');
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status);
+    token = (await r.json()).access_token;
+    return token;
+  }
+  const api = (path, opts = {}) => fetch('https://api.spotify.com/v1' + path, {
+    ...opts, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(opts.headers || {}) },
+  });
+
+  async function checkServer() {
+    const s = await fetch('/api/spotify/status').then(r => r.json());
+    log('status', s);
+    mark('c-config', s.configured, s.configured ? 'Clés chargées' : 'Clés absentes : lancer avec le .env de la V1');
+    protoResults.configured = s.configured;
+    if (!s.configured) return false;
+    try {
+      await getToken();
+      mark('c-token', true, 'Connecté (jeton de ' + s.tokens_file + ')');
+      protoResults.token = true;
+      return true;
+    } catch (e) {
+      mark('c-token', false, 'Pas connecté (' + e.message + ')');
+      $('login').style.display = '';
+      protoResults.token = false;
+      return false;
+    }
+  }
+  $('login').onclick = () => { location.href = '/api/spotify/login'; };
+
+  function startSdk() {
+    window.onSpotifyWebPlaybackSDKReady = () => {
+      player = new Spotify.Player({
+        name: 'Kitchen Dashboard',
+        getOAuthToken: (cb) => getToken().then(cb).catch(e => log('token error', e.message)),
+        volume: 0.8,
+      });
+      player.addListener('ready', ({ device_id }) => {
+        deviceId = device_id;
+        mark('c-sdk', true, 'Appareil « Kitchen Dashboard » prêt');
+        protoResults.sdk = true;
+        $('play').disabled = false;
+        log('ready', device_id);
+      });
+      player.addListener('not_ready', ({ device_id }) => log('not_ready', device_id));
+      for (const ev of ['initialization_error', 'authentication_error', 'account_error', 'playback_error']) {
+        player.addListener(ev, ({ message }) => {
+          log(ev, message);
+          if (ev !== 'playback_error') { mark('c-sdk', false, ev + ' : ' + message); protoResults.sdk = false; }
+        });
+      }
+      player.addListener('autoplay_failed', () => log('autoplay_failed: tap ▶ to unlock audio'));
+      player.addListener('player_state_changed', (st) => {
+        if (!st) return;
+        const t = st.track_window.current_track;
+        $('title').textContent = t.name; $('title').className = '';
+        $('artist').textContent = t.artists.map(a => a.name).join(', ');
+        $('art').src = t.album.images[0]?.url || '';
+        for (const b of ['prev', 'toggle', 'next']) $(b).disabled = false;
+        if (!st.paused) mark('c-audio', null, 'Lecture en cours : entends-tu le son ?');
+        log('state', { track: t.name, paused: st.paused, position: st.position });
+      });
+      player.connect().then(ok => log('connect()', ok));
+    };
+    const s = document.createElement('script');
+    s.src = 'https://sdk.scdn.co/spotify-player.js';
+    s.onerror = () => { mark('c-sdk', false, 'SDK non chargé (réseau ?)'); protoResults.sdk = false; };
+    document.head.appendChild(s);
+  }
+
+  $('play').onclick = async () => {
+    try {
+      await player.activateElement();          // unlocks audio on a real user tap
+      await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [deviceId], play: false }) });
+      const pls = await api('/me/playlists?limit=20').then(r => r.json());
+      const first = pls.items?.[0];
+      if (first) {
+        // 2026 API: playlist "tracks" became "items"; read both.
+        const count = first.items?.total ?? first.tracks?.total;
+        log('playlist', first.name, count + ' titres');
+        await api('/me/player/play?device_id=' + deviceId, { method: 'PUT', body: JSON.stringify({ context_uri: first.uri }) });
+      } else {
+        await api('/me/player/play?device_id=' + deviceId, { method: 'PUT' });
+      }
+    } catch (e) { log('play error', e.message); }
+  };
+  // Plan B (librespot / raspotify): list Connect devices and play on one of them
+  // through the Web API only. Works even when this page is not the device.
+  async function loadDevices() {
+    try {
+      const { devices = [] } = await api('/me/player/devices').then(r => r.json());
+      $('devices').replaceChildren(...devices.map(d => {
+        const li = document.createElement('li');
+        const b = document.createElement('button');
+        b.textContent = (d.is_active ? '🔊 ' : '') + d.name + ' (' + d.type + ')';
+        b.onclick = async () => {
+          await api('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [d.id], play: true }) });
+          log('transfer to', d.name);
+          setTimeout(loadDevices, 1000);
+        };
+        li.append(b);
+        return li;
+      }));
+      log('devices', devices.map(d => d.name));
+    } catch (e) { log('devices error', e.message); }
+  }
+  $('refresh-devices').onclick = loadDevices;
+
+  $('toggle').onclick = () => player.togglePlay();
+  $('prev').onclick = () => player.previousTrack();
+  $('next').onclick = () => player.nextTrack();
+  $('vol').oninput = (e) => player.setVolume(Number(e.target.value));
+
+  (async () => {
+    await checkWidevine();
+    if (await checkServer()) { startSdk(); $('refresh-devices').disabled = false; loadDevices(); }
+    else mark('c-sdk', null, 'En attente de la connexion Spotify');
+  })();
+</script>
+</body>
+</html>

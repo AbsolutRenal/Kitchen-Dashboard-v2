@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=800, height=480, initial-scale=1">
+<title>Prototype webview</title>
+<link rel="stylesheet" href="/static/proto.css">
+<style>
+  .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+  #favs { flex: 1; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row" style="justify-content: space-between">
+    <h1>Prototype 1 · Webview</h1>
+    <div class="row tabs" role="tablist">
+      <button role="tab" data-screen="home" aria-selected="true">Accueil</button>
+      <button role="tab" data-screen="recipes" aria-selected="false">Recettes</button>
+    </div>
+    <a class="btn" href="/spotify" style="display:flex;align-items:center;text-decoration:none">Prototype Spotify →</a>
+  </div>
+  <div id="ext-status" class="muted">Extension : <span class="ko">non détectée</span></div>
+
+  <section id="screen-home" class="panel" style="display:flex;flex-direction:column;gap:10px">
+    <form id="search" class="row">
+      <input id="q" name="q" placeholder="Rechercher une recette…" autocomplete="off" value="poulet basquaise">
+      <button class="primary" type="submit">Rechercher →</button>
+    </form>
+    <div class="row">
+      <span class="muted">Accès direct :</span>
+      <button data-url="https://www.marmiton.org/">Marmiton</button>
+      <button data-url="https://www.750g.com/">750g</button>
+      <button data-url="https://www.google.com/search?q=tarte+tatin+recette">Google</button>
+    </div>
+    <p class="muted" style="margin:0">
+      Ouvre un site, suis quelques liens, tape ★ Sauvegarder puis ← Retour.
+      Tu dois revenir ici, sur le même onglet, et la recette doit apparaître dans « Recettes ».
+    </p>
+  </section>
+
+  <section id="screen-recipes" class="panel scroll" style="display:none;flex:1">
+    <div class="row" style="justify-content:space-between">
+      <strong>Mes recettes (prototype)</strong><span id="count" class="muted"></span>
+    </div>
+    <ul id="favs" class="list"></ul>
+  </section>
+</main>
+<script>
+  // Remember which screen we were on, so "Retour" from a site lands on the same one.
+  const KEY = 'kd-proto-screen';
+  function show(screen) {
+    document.querySelectorAll('[role=tab]').forEach(b =>
+      b.setAttribute('aria-selected', String(b.dataset.screen === screen)));
+    document.getElementById('screen-home').style.display = screen === 'home' ? 'flex' : 'none';
+    document.getElementById('screen-recipes').style.display = screen === 'recipes' ? 'block' : 'none';
+    sessionStorage.setItem(KEY, screen);
+    if (screen === 'recipes') loadFavs();
+  }
+  document.querySelectorAll('[role=tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.screen)));
+
+  function openSite(url) { location.href = url; }   // top-level navigation, no iframe
+  document.querySelectorAll('[data-url]').forEach(b => b.addEventListener('click', () => openSite(b.dataset.url)));
+  document.getElementById('search').addEventListener('submit', e => {
+    e.preventDefault();
+    const q = document.getElementById('q').value.trim();
+    if (q) openSite('https://www.google.com/search?q=' + encodeURIComponent(q + ' recette'));
+  });
+
+  async function loadFavs() {
+    const list = document.getElementById('favs');
+    const favs = await fetch('/api/favourites').then(r => r.json()).catch(() => []);
+    document.getElementById('count').textContent = favs.length + ' sauvegardée(s)';
+    list.replaceChildren(...favs.map(f => {
+      const li = document.createElement('li');
+      li.className = 'panel';
+      li.dataset.url = f.url;
+      const img = document.createElement('img');
+      if (f.thumbnail) img.src = f.thumbnail; else img.alt = '';
+      const txt = document.createElement('div');
+      txt.innerHTML = '<div></div><div class="muted"></div>';
+      txt.firstChild.textContent = f.title;
+      txt.lastChild.textContent = f.source || new URL(f.url).hostname;
+      li.append(img, txt);
+      li.addEventListener('click', () => openSite(f.url));
+      return li;
+    }));
+  }
+
+  // The extension marks the app page so we can show whether it is loaded.
+  function checkExtension() {
+    const v = document.documentElement.dataset.kdExtension;
+    if (v) document.getElementById('ext-status').innerHTML =
+      'Extension : <span class="ok">chargée (v' + v + ')</span>';
+  }
+  setTimeout(checkExtension, 300);
+
+  show(sessionStorage.getItem(KEY) || 'home');
+</script>
+</body>
+</html>

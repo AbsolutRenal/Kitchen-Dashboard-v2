@@ -1,0 +1,18 @@
+# Secrets and local data: never pushed (the deploy hook would publish them)
+.env
+data/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Node / test tooling
+node_modules/
+test-results/
+
+# Prototypes runtime data (own SQLite, Chromium profile)
+prototypes/.proto-data/
+prototypes/.venv/
+
+.DS_Store

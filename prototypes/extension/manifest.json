@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Kitchen Dashboard webview bar (prototype)",
+  "version": "0.1.0",
+  "description": "Adds a Back / Save bar on top of every third-party page opened from the Kitchen Dashboard.",
+  "permissions": ["webNavigation", "tabs"],
+  "host_permissions": ["http://127.0.0.1:5000/*", "<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1:5000/*", "http://localhost:5000/*"],
+      "js": ["app-marker.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "exclude_matches": ["http://127.0.0.1:5000/*", "http://localhost:5000/*"],
+      "js": ["bar.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}
