@@ -55,6 +55,7 @@ if port_busy; then
 fi
 
 # --- python deps (own venv, separate from V1) -------------------------------------
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || { echo "Python 3.10+ required" >&2; exit 1; }
 VENV="$HERE/.venv"
 if [ ! -x "$VENV/bin/python" ]; then
   say "Creating $VENV"

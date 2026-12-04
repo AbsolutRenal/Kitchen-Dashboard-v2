@@ -1,3 +1,4 @@
+# Python 3.10+ (recipe-scrapers 15.11+ dropped 3.9; macOS's built-in python3 is 3.9)
 flask>=3.0,<4
 requests>=2.31,<3
 recipe-scrapers==15.14.0

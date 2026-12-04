@@ -35,6 +35,19 @@ file. Favourites saved by P1 go to a separate test database
 What a cloud machine cannot check: the real sites (network blocked there),
 Widevine, sound, the Pi's touch screen.
 
+## Run on the Mac (recipes only)
+
+Needs Python 3.10+ (macOS's own `python3` is 3.9: `brew install python@3.13`).
+Port 5000 is taken by AirPlay on macOS, so use 5050. The Spotify page needs the
+Pi's keys and will not work here.
+
+```bash
+python3.13 -m venv prototypes/.venv
+prototypes/.venv/bin/pip install -r prototypes/requirements.txt
+PORT=5050 prototypes/.venv/bin/python prototypes/server/proto_server.py
+open -na "Google Chrome" --args --app=http://127.0.0.1:5050 --window-size=800,480 --user-data-dir=/tmp/kd-proto-chrome
+```
+
 ## Run on the Pi
 
 From the laptop, in the repository:
