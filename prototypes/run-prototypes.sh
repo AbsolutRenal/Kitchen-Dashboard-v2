@@ -7,6 +7,8 @@
 #
 # Reuses the V1 .env and Spotify tokens (read-only for .env), so nothing has to be
 # configured again. Override with ENV_FILE=... and SPOTIFY_TOKENS_FILE=...
+# The recipe prototype downloads recipe pages from the Pi itself: run
+#   prototypes/.venv/bin/python prototypes/check-sites.py   to test sites without the UI.
 # Can be started over SSH: it finds the Pi's Wayland/X11 session by itself.
 set -euo pipefail
 
@@ -33,7 +35,7 @@ if [ -f "$ENV_FILE" ]; then
   set -a; # shellcheck disable=SC1090
   . "$ENV_FILE"; set +a
 else
-  say "No .env at $ENV_FILE: webview prototype works, Spotify prototype will say keys are missing."
+  say "No .env at $ENV_FILE: recipe prototype works, Spotify prototype will say keys are missing."
 fi
 
 # --- port 5000 ------------------------------------------------------------------
@@ -57,8 +59,8 @@ VENV="$HERE/.venv"
 if [ ! -x "$VENV/bin/python" ]; then
   say "Creating $VENV"
   python3 -m venv "$VENV"
-  "$VENV/bin/pip" install --quiet -r "$HERE/requirements.txt"
 fi
+"$VENV/bin/pip" install --quiet -r "$HERE/requirements.txt"
 
 # --- Widevine ------------------------------------------------------------------
 if command -v dpkg >/dev/null; then
@@ -111,8 +113,6 @@ PROFILE="$HERE/.proto-data/chromium-profile"   # own profile: never touches the 
 mkdir -p "$PROFILE"
 FLAGS=(
   --user-data-dir="$PROFILE"
-  --load-extension="$HERE/extension"
-  --disable-features=DisableLoadExtensionCommandLineSwitch
   --ozone-platform-hint=auto
   --touch-events=enabled --disable-pinch --overscroll-history-navigation=0
   --autoplay-policy=no-user-gesture-required

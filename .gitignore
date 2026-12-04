@@ -16,3 +16,4 @@ prototypes/.proto-data/
 prototypes/.venv/
 
 .DS_Store
+prototypes/tests/.fixtures/

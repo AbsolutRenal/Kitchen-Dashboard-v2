@@ -1,12 +1,12 @@
-# Risk prototypes (step 1 of the V2 plan)
+# Prototypes (step 1 of the V2 plan)
 
-Two throwaway prototypes answer the two risks named in section 13 of the V1
-documentation before any real V2 code is written. They live in `prototypes/`
-and will be deleted once the decisions (ADR-001, ADR-002) are taken.
+Two throwaway prototypes answer the two risks of section 13 of the V1
+documentation before the real V2 code is written. They live in `prototypes/`
+and will be removed once ADR-001 and ADR-002 are settled.
 
 | Prototype | Question | Page |
 |---|---|---|
-| P1 webview | Can we show Google / Marmiton / 750g full screen with a Back / Save bar? | `http://127.0.0.1:5000/` |
+| P1 recipes | Can the Pi search Marmiton / 750g and show the recipe as clean text inside the dashboard? | `http://127.0.0.1:5000/` |
 | P2 Spotify | Does Chromium on the Pi actually play Spotify sound? | `http://127.0.0.1:5000/spotify` |
 
 Both reuse the V1 configuration and never modify it: same port 5000, same
@@ -14,68 +14,69 @@ Both reuse the V1 configuration and never modify it: same port 5000, same
 file. Favourites saved by P1 go to a separate test database
 (`prototypes/.proto-data/proto.db`), never to the real one.
 
-## Already verified automatically (Chromium, 800×480, touch)
+## Already verified automatically
 
-`bash prototypes/tests/run-tests.sh` (with a fake recipe site) checks:
+`bash prototypes/tests/run-tests.sh`:
 
-- the extension loads and injects the 52 px bar on third-party pages only;
-- the page and its fixed header are pushed below the bar;
-- ★ Sauvegarder stores title, image and source from `og:` tags, shows
-  « Sauvegardé ! » for 2 s, and does not create duplicates;
-- `target="_blank"` and `window.open` stay in the single tab;
-- ← Retour comes back to the dashboard, on the screen we left;
-- tapping a saved recipe reopens the site with the bar;
-- the Spotify page loads without errors, fits 800×480, and reports missing
-  Widevine / keys clearly.
+- Extraction on real saved pages of Marmiton, 750g and CuisineAZ (fixtures from
+  the recipe-scrapers project, downloaded by `fetch-fixtures.sh`): title,
+  times, servings, 11/11 ingredients and steps on Marmiton; 750g's
+  « Étape 2 : … » headings become sections; CuisineAZ's bare « Etape 1 » lines
+  are dropped; an unknown site with schema.org data still works; a page with
+  no recipe data falls back to reader mode.
+- Recipe links found with the Marmiton and 750g URL shapes.
+- End to end in Chromium at 800×480 with touch: search → cards (one site down
+  is reported, the other still shows) → recipe inside the dashboard (never
+  leaves the page) → ★ saves the recipe itself → Retour → results → home;
+  saved recipe reopens from the database without a new download; columns
+  scroll independently; 44 px buttons; no JS errors.
+- Spotify page loads, fits 800×480 and reports missing Widevine / keys clearly.
 
-What a cloud machine cannot check: real sites (network blocked there), real
-Widevine, real sound, the Pi's touch screen. That is the checklist below.
+What a cloud machine cannot check: the real sites (network blocked there),
+Widevine, sound, the Pi's touch screen.
 
 ## Run on the Pi
 
 From the laptop, in the repository:
 
 ```bash
-rsync -a --delete --exclude node_modules --exclude .proto-data --exclude .venv \
+rsync -a --delete --exclude node_modules --exclude .proto-data --exclude .venv --exclude .fixtures \
   prototypes/ pi@raspberrypi.local:devel/kitchen-v2-prototypes/
 ssh -t pi@raspberrypi.local 'bash devel/kitchen-v2-prototypes/run-prototypes.sh --stop-v1'
 ```
 
 `--stop-v1` stops `kitchen-kiosk` and `kitchen-backend` (port 5000 is needed
-for the Spotify callback) and restarts them when you press Ctrl+C. The script
-finds the Pi's Wayland or X11 session by itself, so it works over SSH. Add
-`--kiosk` for true full screen.
+for the Spotify callback) and restarts them on Ctrl+C. The script finds the
+Pi's Wayland or X11 session by itself, so it works over SSH. Add `--kiosk` for
+true full screen.
 
-If it says `libwidevinecdm0 NOT installed`: `sudo apt install libwidevinecdm0`
-then run again.
+Quick check of the real sites without the screen (after a first run, which
+creates the venv):
 
-## Checklist P1: webview (on the touch screen)
+```bash
+ssh pi@raspberrypi.local 'devel/kitchen-v2-prototypes/.venv/bin/python devel/kitchen-v2-prototypes/check-sites.py "poulet basquaise"'
+```
 
-- [ ] « Extension : chargée » is shown at the top.
-- [ ] Search « poulet basquaise » → Google results with the bar on top.
-- [ ] Google cookie banner can be accepted by tapping.
-- [ ] Follow a result to Marmiton: bar still there, site header not hidden.
-- [ ] Scroll with the finger: smooth enough, bar stays.
-- [ ] ★ Sauvegarder → « ★ Sauvegardé ! » for 2 s.
-- [ ] ← Retour → back on the dashboard; the recipe is in « Recettes ».
-- [ ] Same on 750g, with a recipe page.
-- [ ] Tap a field on a site (e.g. Marmiton search): squeekboard appears?
-- [ ] Nothing opens a second window you cannot leave.
+## Checklist P1: recipes (on the touch screen)
+
+- [ ] Search « poulet basquaise »: cards from Marmiton and 750g, with photos.
+- [ ] Try 3 or 4 other searches (dessert, végé…): results make sense.
+- [ ] Open a Marmiton recipe: photo, times, servings, ingredients, steps.
+- [ ] Same with a 750g recipe.
+- [ ] Text readable from where you cook; scrolling with the finger is smooth.
+- [ ] ★ Sauvegarder → « ★ Sauvegardé ! », then the recipe is in « Recettes ».
+- [ ] Unplug the network (or Wi-Fi off), open the saved recipe: still shown.
+- [ ] Anything wrongly formatted: note the recipe URL.
 
 ## Checklist P2: Spotify sound
 
-- [ ] Widevine ✅
+- [ ] Widevine ✅ (otherwise `sudo apt install libwidevinecdm0`, run again)
 - [ ] Keys ✅ and connected ✅ (uses V1 tokens; otherwise tap « Se connecter »)
 - [ ] SDK ✅ « Kitchen Dashboard » ready; it shows on the phone's Spotify app
 - [ ] ▶ Jouer sur ce Pi → **sound is heard** from the Pi's speaker
 - [ ] Prev / pause / next / volume work
-- [ ] While music plays, go to P1 and open a site: the music stops
-      (expected with the in-page SDK, see ADR-002). Note how it behaves.
+- [ ] While music plays, go to « ← Prototype recettes » and back: note whether
+      music continues (it navigates pages in the prototype; in the real V2
+      everything is one page)
 
-Optional, plan B (ADR-002 option C): install Raspotify on the Pi (its own
-install script, see the Raspotify project page), then in P2 the device list
-should show the Pi; tap it, music plays, then open a site in P1: **music should
-keep playing**.
-
-Report back what passed, what failed, and screenshots or phone photos if
-something looks wrong.
+Report what passed and what failed, with the URL of any recipe that looks wrong.

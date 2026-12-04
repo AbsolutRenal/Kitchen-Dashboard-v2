@@ -3,7 +3,7 @@
 Serves two throwaway pages that answer the two technical risks listed in
 section 13 of the V1 documentation:
 
-  /            -> webview prototype (third-party sites + Back / Save bar)
+  /            -> recipe prototype (search + recipe shown as clean text)
   /spotify     -> Spotify audio prototype (Widevine + Web Playback SDK)
 
 It deliberately reuses the V1 configuration so nothing has to be set up again:
@@ -12,7 +12,7 @@ It deliberately reuses the V1 configuration so nothing has to be set up again:
     SPOTIFY_REDIRECT_URI)
   * same token file format (data/spotify_tokens.json)
 
-Favourites saved from the webview prototype go to a separate SQLite file
+Favourites saved from the recipe prototype go to a separate SQLite file
 (prototypes/.proto-data/proto.db) so the real favourites are never touched.
 """
 
@@ -29,9 +29,11 @@ from pathlib import Path
 import requests
 from flask import Flask, jsonify, redirect, request, send_from_directory
 
+import recipes
+
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
-PROTO_DATA = HERE.parent / ".proto-data"
+PROTO_DATA = Path(os.environ.get("KD_PROTO_DATA", HERE.parent / ".proto-data"))
 PROTO_DATA.mkdir(exist_ok=True)
 DB_PATH = PROTO_DATA / "proto.db"
 
@@ -83,7 +85,21 @@ def db() -> sqlite3.Connection:
             saved_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )"""
     )
+    # V2 addition: the extracted recipe itself, so it reads offline. Added with
+    # ALTER so the V1 database can be upgraded in place.
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(favourites)")}
+    if "recipe_json" not in cols:
+        conn.execute("ALTER TABLE favourites ADD COLUMN recipe_json TEXT")
     return conn
+
+
+def _row(r: sqlite3.Row, full: bool = False) -> dict:
+    d = dict(r)
+    raw = d.pop("recipe_json", None)
+    d["has_recipe"] = bool(raw)
+    if full and raw:
+        d["recipe"] = json.loads(raw)
+    return d
 
 
 @app.get("/api/health")
@@ -97,7 +113,16 @@ def list_favourites():
         rows = conn.execute(
             "SELECT * FROM favourites ORDER BY saved_at DESC, id DESC"
         ).fetchall()
-    return jsonify([dict(r) for r in rows])
+    return jsonify([_row(r) for r in rows])
+
+
+@app.get("/api/favourites/<int:fav_id>")
+def get_favourite(fav_id: int):
+    with db() as conn:
+        row = conn.execute("SELECT * FROM favourites WHERE id = ?", (fav_id,)).fetchone()
+    if not row:
+        return jsonify(error="not_found"), 404
+    return jsonify(_row(row, full=True))
 
 
 @app.post("/api/favourites/", strict_slashes=False)
@@ -112,10 +137,11 @@ def add_favourite():
             "SELECT * FROM favourites WHERE url = ?", (url,)
         ).fetchone()
         if existing:
-            return jsonify(dict(existing) | {"duplicate": True}), 200
+            return jsonify(_row(existing) | {"duplicate": True}), 200
+        recipe = data.get("recipe")
         cur = conn.execute(
-            "INSERT INTO favourites (title, url, thumbnail, source, tag, emoji)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO favourites (title, url, thumbnail, source, tag, emoji, recipe_json)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
                 title[:300],
                 url,
@@ -123,12 +149,13 @@ def add_favourite():
                 data.get("source"),
                 data.get("tag"),
                 data.get("emoji"),
+                json.dumps(recipe, ensure_ascii=False) if recipe else None,
             ),
         )
         row = conn.execute(
             "SELECT * FROM favourites WHERE id = ?", (cur.lastrowid,)
         ).fetchone()
-    return jsonify(dict(row)), 201
+    return jsonify(_row(row)), 201
 
 
 @app.delete("/api/favourites/<int:fav_id>")
@@ -136,6 +163,26 @@ def delete_favourite(fav_id: int):
     with db() as conn:
         conn.execute("DELETE FROM favourites WHERE id = ?", (fav_id,))
     return jsonify(deleted=fav_id)
+
+
+# ---------------------------------------------------------------------- recipes
+@app.get("/api/recipes/search")
+def recipes_search():
+    q = (request.args.get("q") or "").strip()
+    if not q:
+        return jsonify(error="q required"), 400
+    return jsonify(recipes.search(q))
+
+
+@app.get("/api/recipes/extract")
+def recipes_extract():
+    url = (request.args.get("url") or "").strip()
+    if not url.startswith(("http://", "https://")):
+        return jsonify(error="http(s) url required"), 400
+    try:
+        return jsonify(recipes.extract(url))
+    except requests.RequestException as exc:
+        return jsonify(error="fetch_failed", detail=str(exc)[:300]), 502
 
 
 # ---------------------------------------------------------------------- spotify
@@ -233,8 +280,8 @@ def spotify_token():
 
 # ----------------------------------------------------------------------- static
 @app.get("/")
-def webview_page():
-    return send_from_directory(STATIC, "webview.html")
+def recipes_page():
+    return send_from_directory(STATIC, "recipes.html")
 
 
 @app.get("/spotify")

@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=800, height=480, initial-scale=1">
+<title>Prototype recettes</title>
+<link rel="stylesheet" href="/static/proto.css">
+<style>
+  main { padding: 0; gap: 0; }
+  .screen { position: absolute; inset: 0; display: none; flex-direction: column; }
+  .screen.on { display: flex; }
+  /* tab bar (prototype version of the pill) */
+  .nav { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 10;
+         display: flex; gap: 4px; padding: 5px 7px; border-radius: 100px;
+         background: var(--glass); border: 1px solid var(--glass-border); backdrop-filter: blur(20px); }
+  .nav button { border: 0; background: transparent; color: var(--text-muted); }
+  .nav button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .nav a { display: flex; align-items: center; padding: 0 14px; color: var(--text-muted); text-decoration: none; border-radius: 100px; }
+  .has-nav { padding: 66px 18px 14px; }
+  /* home */
+  #home { align-items: center; justify-content: center; gap: 14px; }
+  #home form { width: 480px; }
+  .hint { font-size: 12px; color: var(--text-muted); }
+  /* pushed screens: top bar like V1's webview bar */
+  .topbar { height: 52px; flex: none; display: flex; align-items: center; gap: 8px; padding: 4px 8px;
+            background: rgba(12,10,8,0.92); border-bottom: 1px solid var(--glass-border); }
+  .topbar .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .save { background: var(--accent); color: var(--accent-text); font-weight: 600; border: 0; }
+  /* result + favourite cards: 2 columns, 72 px */
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px 12px; align-content: start; }
+  .card { display: flex; gap: 10px; height: 72px; border-radius: 12px; overflow: hidden; background: var(--surface);
+          border: 1px solid var(--glass-border); cursor: pointer; }
+  .card:active { background: rgba(255,255,255,0.12); }
+  .card img, .card .ph { width: 72px; height: 72px; flex: none; object-fit: cover; background: #2a2118;
+          display: flex; align-items: center; justify-content: center; font-size: 26px; }
+  .card .txt { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding-right: 8px; }
+  .card .ti { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: 500; }
+  .card .src { font-size: 11px; color: var(--text-muted); }
+  .status { padding: 14px 18px; color: var(--text-muted); }
+  /* recipe view */
+  .recipe { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px 1fr; }
+  .recipe .left { border-right: 1px solid var(--glass-border); padding: 10px 12px; }
+  .recipe .right { padding: 10px 16px 24px; }
+  .recipe .hero { width: 100%; height: 130px; object-fit: cover; border-radius: 10px; display: block; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .chip { background: rgba(232,201,122,0.18); color: var(--accent); border-radius: 100px; padding: 4px 10px; font-size: 12px; }
+  h3 { margin: 10px 0 6px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; }
+  .ing { list-style: none; margin: 0; padding: 0; }
+  .ing li { padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 15px; }
+  .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 8px; padding: 8px 0; font-size: 16px; line-height: 1.45; }
+  .steps li::before { content: counter(s); width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-text);
+          font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+  .reader { flex: 1; min-height: 0; padding: 12px 24px 24px; font-size: 16px; line-height: 1.5; }
+  .reader h2 { font-size: 18px; margin: 14px 0 6px; }
+  .banner { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: rgba(232,201,122,0.12); color: var(--accent); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <nav class="nav" id="nav" role="tablist">
+    <button role="tab" data-tab="home" aria-selected="true">Accueil</button>
+    <button role="tab" data-tab="favs" aria-selected="false">Recettes</button>
+    <a href="/spotify">Musique (proto)</a>
+  </nav>
+
+  <section id="home" class="screen on has-nav">
+    <form id="search" class="row">
+      <input id="q" placeholder="Rechercher une recette…" autocomplete="off" value="poulet basquaise">
+      <button class="primary" type="submit">Rechercher →</button>
+    </form>
+    <div class="hint">Recherche sur Marmiton et 750g, recette affichée ici, sans quitter le dashboard.</div>
+  </section>
+
+  <section id="favs" class="screen has-nav" style="padding-left:0;padding-right:0">
+    <div class="row" style="justify-content:space-between;padding:0 18px">
+      <strong>Mes recettes (prototype)</strong><span id="count" class="muted"></span>
+    </div>
+    <div id="fav-list" class="cards scroll"></div>
+  </section>
+
+  <section id="results" class="screen">
+    <div class="topbar"><button data-back>← Retour</button><div class="t" id="results-title"></div></div>
+    <div id="results-status" class="status"></div>
+    <div id="result-list" class="cards scroll"></div>
+  </section>
+
+  <section id="recipe" class="screen">
+    <div class="topbar">
+      <button data-back>← Retour</button>
+      <div class="t" id="recipe-title"></div>
+      <button class="save" id="save">★ Sauvegarder</button>
+    </div>
+    <div id="recipe-status" class="status"></div>
+    <div id="recipe-body" style="flex:1;min-height:0;display:flex"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
+
+// ---- navigation: 2 tabs + a stack of pushed screens (results, recipe) ----
+let tab = 'home';
+const stack = [];
+function render() {
+  const top = stack.at(-1) || tab;
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === top));
+  $('nav').style.display = stack.length ? 'none' : 'flex';
+  document.querySelectorAll('[role=tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+}
+function showTab(t) { tab = t; stack.length = 0; render(); if (t === 'favs') loadFavs(); }
+function push(id) { stack.push(id); render(); }
+function back() { stack.pop(); render(); if (!stack.length && tab === 'favs') loadFavs(); }
+document.querySelectorAll('[role=tab]').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', back));
+
+// ---- cards ----
+function card({ title, image, source, emoji }, onTap) {
+  const pic = image ? el('img', { src: image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }) : el('div', { className: 'ph', textContent: emoji || '🍽️' });
+  if (image) pic.onerror = () => pic.replaceWith(el('div', { className: 'ph', textContent: '🍽️' }));
+  const c = el('div', { className: 'card' }, pic, el('div', { className: 'txt' }, el('div', { className: 'ti', textContent: title }), el('div', { className: 'src', textContent: source || '' })));
+  c.addEventListener('click', onTap);
+  return c;
+}
+
+// ---- search ----
+$('search').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  $('results-title').textContent = '« ' + q + ' »';
+  $('result-list').replaceChildren();
+  $('results-status').textContent = 'Recherche…';
+  $('results-status').style.display = '';
+  push('results');
+  try {
+    const r = await fetch('/api/recipes/search?q=' + encodeURIComponent(q)).then(r => r.json());
+    $('result-list').replaceChildren(...r.results.map(x => card(x, () => openRecipe({ url: x.url, title: x.title }))));
+    const errs = Object.entries(r.errors || {}).map(([k, v]) => k + ' indisponible');
+    $('results-status').textContent = (r.results.length ? r.results.length + ' recettes' : 'Aucune recette trouvée') + (errs.length ? ' · ' + errs.join(', ') : '');
+  } catch (err) {
+    $('results-status').textContent = 'Erreur de recherche : ' + err.message;
+  }
+});
+
+// ---- recipe view ----
+let current = null;   // { recipe, url }
+function fmtMin(m) { if (!m) return null; const h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + String(r).padStart(2, '0') : '') : r + ' min'; }
+
+function renderRecipe(r) {
+  current = r;
+  $('recipe-title').textContent = r.title;
+  $('recipe-status').style.display = 'none';
+  let body;
+  if (r.mode === 'recipe') {
+    const chips = [
+      r.total_time && '⏱ ' + fmtMin(r.total_time),
+      r.prep_time && 'Préparation ' + fmtMin(r.prep_time),
+      r.cook_time && 'Cuisson ' + fmtMin(r.cook_time),
+      r.yields && '👥 ' + r.yields,
+    ].filter(Boolean).map(t => el('span', { className: 'chip', textContent: t }));
+    const left = el('div', { className: 'left scroll' },
+      r.image ? el('img', { className: 'hero', src: r.image, alt: '', referrerPolicy: 'no-referrer' }) : null,
+      el('div', { className: 'chips' }, ...chips),
+      ...r.ingredient_groups.flatMap(g => [
+        el('h3', { textContent: g.title || 'Ingrédients' }),
+        el('ul', { className: 'ing' }, ...g.items.map(i => el('li', { textContent: i }))),
+      ]),
+      el('div', { className: 'muted', style: 'margin-top:10px', textContent: 'Source : ' + r.source }));
+    const right = el('div', { className: 'right scroll' },
+      ...r.sections.flatMap((s, i) => [
+        el('h3', { textContent: s.title || (r.sections.length > 1 ? 'Partie ' + (i + 1) : 'Préparation') }),
+        el('ol', { className: 'steps' }, ...s.steps.map(t => el('li', {}, el('span', { textContent: t })))),
+      ]));
+    body = el('div', { className: 'recipe', style: 'flex:1' }, left, right);
+  } else {
+    body = el('div', { className: 'reader scroll' },
+      el('p', { className: 'banner', textContent: 'Pas de fiche recette sur ce site : texte de la page en mode lecture.' }),
+      ...r.blocks.map(b => b.type === 'heading' ? el('h2', { textContent: b.text }) : el('p', { textContent: (b.type === 'li' ? '• ' : '') + b.text })));
+  }
+  $('recipe-body').replaceChildren(body);
+}
+
+async function openRecipe({ url, title, favId }) {
+  $('recipe-title').textContent = title || '';
+  $('recipe-body').replaceChildren();
+  $('recipe-status').style.display = '';
+  $('recipe-status').textContent = 'Chargement de la recette…';
+  resetSave();
+  push('recipe');
+  try {
+    if (favId) {   // saved recipes are read from the database: works offline
+      const f = await fetch('/api/favourites/' + favId).then(r => r.json());
+      if (f.recipe) { renderRecipe(f.recipe); markSaved(); return; }
+    }
+    const res = await fetch('/api/recipes/extract?url=' + encodeURIComponent(url));
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.detail || r.error);
+    renderRecipe(r);
+    if (favId) markSaved();
+  } catch (err) {
+    $('recipe-status').textContent = 'Impossible de lire cette recette : ' + err.message;
+  }
+}
+
+// ---- save ----
+let saveTimer;
+function resetSave() { clearTimeout(saveTimer); $('save').textContent = '★ Sauvegarder'; }
+function markSaved() { $('save').textContent = '★ Sauvegardée'; }
+$('save').addEventListener('click', async () => {
+  if (!current) return;
+  const r = current;
+  const res = await fetch('/api/favourites', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: r.title, url: r.url, thumbnail: r.image, source: r.source, recipe: r }),
+  }).then(x => x.json()).catch(e => ({ error: e.message }));
+  $('save').textContent = res.error ? '✕ ' + res.error : res.duplicate ? '★ Déjà sauvegardée' : '★ Sauvegardé !';
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(markSaved, 2000);
+});
+
+// ---- favourites tab ----
+async function loadFavs() {
+  const favs = await fetch('/api/favourites').then(r => r.json()).catch(() => []);
+  $('count').textContent = favs.length + ' sauvegardée' + (favs.length > 1 ? 's' : '');
+  $('fav-list').replaceChildren(...favs.map(f => card(
+    { title: f.title, image: f.thumbnail, source: f.source + (f.has_recipe ? '' : ' · en ligne'), emoji: f.emoji },
+    () => openRecipe({ url: f.url, title: f.title, favId: f.id }))));
+}
+render();
+</script>
+</body>
+</html>

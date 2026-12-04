@@ -14,7 +14,7 @@ Step 1 of 6: **risk prototypes**. See `docs/prototypes.md`.
 
 | Step | State |
 |---|---|
-| 1. Risk prototypes: webview with Back / Save bar, real Spotify sound on the Pi | Prototypes ready, automated checks pass, waiting for the Pi test |
+| 1. Risk prototypes: recipes shown as text inside the dashboard, real Spotify sound on the Pi | Prototypes ready, automated checks pass, waiting for the Pi test |
 | 2. Standalone 800×480 HTML mockup of every screen, validated by the user | Not started |
 | 3. Foundation: backend, favourites, navigation, keyboard, bubble + mini player, behaviour tests | Not started |
 | 4. Full Spotify (incl. search), local recipes, AI suggestions, timers | Not started |
@@ -25,9 +25,9 @@ Step 1 of 6: **risk prototypes**. See `docs/prototypes.md`.
 
 ```
 docs/
-  decisions/        architecture decisions (ADR-001 webview, ADR-002 Spotify audio)
+  decisions/        architecture decisions (ADR-001 recipes from the web, ADR-002 Spotify audio)
   prototypes.md     how to run the prototypes on the Pi + checklists
-prototypes/         throwaway step-1 code (server, Chromium extension, tests)
+prototypes/         throwaway step-1 code (server, recipe extraction, tests)
 ISSUES.md           bugs and open risks
 ```
 

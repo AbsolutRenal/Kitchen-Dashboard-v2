@@ -1,2 +1,5 @@
 flask>=3.0,<4
 requests>=2.31,<3
+recipe-scrapers==15.14.0
+beautifulsoup4>=4.12
+lxml>=5
