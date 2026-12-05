@@ -15,9 +15,9 @@ needs a server on the Internet.
 | `recipes_core.py` | Search on Marmiton / 750g search pages, schema.org extraction with recipe-scrapers, reader fallback (ADR-001) |
 | `routes/favourites.py` | `GET/POST /api/favourites[/]`, `GET/DELETE /api/favourites/<id>` |
 | `routes/recipes.py` | `GET /api/recipes/search?q=`, `GET /api/recipes/extract?url=` |
-| `routes/weather.py` | `GET /api/weather`: Open-Meteo forecast for `KD_WEATHER_CITY`, cached 15 min |
+| `routes/weather.py` | `GET /api/weather`: Open-Meteo forecast for `KD_WEATHER_CITY` (department hint for shared names), cached 15 min |
 | `routes/shopping.py` | `GET/POST/DELETE /api/shopping`, `PATCH/DELETE /api/shopping/<id>`, `qr.svg`, `text` |
-| `routes/ideas.py` | `POST /api/ideas`: Claude (`claude-opus-5-5`, structured output) with date, fridge, wishes, saved titles; `POST /api/ideas/link`: without a key, a `claude.ai/new?q=` link + QR SVG answered on the phone |
+| `routes/ideas.py` | `POST /api/ideas`: Claude (`claude-opus-5-5`, structured output) with date, fridge, wishes, saved titles; `POST /api/ideas/link`: without a key, a `claude.ai/new?q=` link + QR SVG answered on the phone; `GET /api/ideas/usage`: cost of the dashboard's own calls (`ai_usage` table), credit left if `KD_AI_CREDIT` |
 | `routes/spotify.py` | `login`, `callback`, `token`, `status`; same scopes and token file as V1 |
 
 ## Front end (`src/frontend/js`)

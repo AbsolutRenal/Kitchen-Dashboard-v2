@@ -24,6 +24,14 @@ CREATE TABLE IF NOT EXISTS shopping (
     done       INTEGER NOT NULL DEFAULT 0,
     added_at   DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS ai_usage (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    at            DATETIME DEFAULT (datetime('now', 'localtime')),
+    model         TEXT,
+    input_tokens  INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd      REAL NOT NULL DEFAULT 0
+);
 """
 
 # V2 additions, applied once each with ALTER TABLE (V1 databases keep their rows).

@@ -24,8 +24,9 @@ Tests: `tests/e2e/behaviour.test.mjs` (Chromium, 800×480, touch events).
 | K1 | Cooking mode: one step at a time, duration highlighted with its timer, ingredients of the step, screen kept on; resume from the home | « cooking mode … » |
 | K2 | Recipe sheet: servings scale quantities, ingredients tick, a step duration starts a timer | « recipe sheet … » |
 | T1 | Several timers, ring + card on top until « Arrêter », +1 min, pause, kept after reload | « timers … » (fake clock) |
-| W1 | Home shows the weather (now, low/high, town); hidden when unavailable | « home shows the weather … » |
+| W1 | Home shows the weather (now, low/high, town); « Météo indisponible » and a retry every minute when it fails | « home shows the weather … » |
 | S1 | « Aux courses » adds the unticked ingredients at the chosen servings, without duplicates; list grouped by recipe, tick, type, remove, clear ticked; QR code follows the list | « shopping list … » |
 | I1 | Ideas: fridge + wishes sent to Claude, 4 ideas, an idea runs the recipe search | « ideas … » |
 | I2 | Ideas without an Anthropic key: QR code opens claude.ai on the phone with the request written | « ideas without an Anthropic key … » |
+| I3 | With a key, 📱 still sends the request to the phone; the screen shows the month's cost and the credit left | « ideas with a key … », « ideas: the screen shows … » |
 | U1 | Round ✕ in every search field empties it, only while it holds text | « round ✕ in every search field … » |

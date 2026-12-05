@@ -1,8 +1,11 @@
 // Weather block on the home (Open-Meteo through /api/weather, every 15 min).
-// Hidden when the Pi is offline or the city is unknown: the clock stays alone.
+// When it fails (Pi offline, unknown city), a short line says so and it retries
+// every minute until it answers.
 import { $, el } from './util.js';
 
 const REFRESH_MS = 15 * 60_000;
+const RETRY_MS = 60_000;
+let timer;
 // WMO weather codes → [French label, day icon, night icon]
 const CODES = [
   [[0], 'Ciel dégagé', '☀️', '🌙'], [[1], 'Plutôt dégagé', '🌤️', '🌙'], [[2], 'Éclaircies', '⛅', '☁️'],
@@ -31,13 +34,23 @@ export async function refreshWeather() {
       el('span', { class: 'w-txt' },
         el('span', { textContent: now.label }),
         el('span', { class: 'meta', textContent: `${deg(w.today.min)} / ${deg(w.today.max)}${rain} · ${w.city}` })));
+    box.classList.remove('off');
     box.hidden = false;
+    return true;
   } catch {
-    box.hidden = true;
+    box.replaceChildren(el('span', { class: 'meta', textContent: '🌡️ Météo indisponible pour l’instant' }));
+    box.classList.add('off');
+    box.hidden = false;
+    return false;
   }
 }
 
+async function loop() {
+  const ok = await refreshWeather();
+  clearTimeout(timer);
+  timer = setTimeout(loop, ok ? REFRESH_MS : RETRY_MS);
+}
+
 export function initWeather() {
-  refreshWeather();
-  setInterval(refreshWeather, REFRESH_MS);
+  loop();
 }

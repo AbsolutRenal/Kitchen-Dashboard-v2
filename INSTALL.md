@@ -92,9 +92,14 @@ a phone on the network), `PORT` (default 5000).
   Each request costs a few cents (Claude Opus 5.5, low effort). The key is
   optional: without it, the Ideas screen shows a QR code that opens Claude on
   your phone with the request written, answered by your Claude subscription
-  (Pro, Max…) at no extra cost.
+  (Pro, Max…) at no extra cost; with a key, the 📱 button does the same.
+  The API has no credit balance to read: the screen counts what its own
+  requests cost this month. Set `KD_AI_CREDIT` to the dollars loaded in the
+  Console to also see an estimate of what is left.
 - **Weather** needs no key: set `KD_WEATHER_CITY` to your town (default Paris),
-  or `KD_WEATHER_LAT` / `KD_WEATHER_LON` for exact coordinates.
+  with its department when several towns share the name
+  (`KD_WEATHER_CITY=Montreuil en Pas-de-Calais` or `Montreuil (62)`), or
+  `KD_WEATHER_LAT` / `KD_WEATHER_LON` for exact coordinates.
 - `SPOONACULAR_API_KEY` is kept for compatibility but not used: its recipes
   are in English with US units; ideas come from Claude and open as French
   recipes through the normal search.

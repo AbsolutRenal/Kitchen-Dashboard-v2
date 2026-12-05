@@ -7,7 +7,9 @@ or KD_WEATHER_FAKE=1 a fixed forecast is served (tests, screenshots, offline).
 from __future__ import annotations
 
 import os
+import re
 import time
+import unicodedata
 
 import requests
 from flask import Blueprint, jsonify
@@ -28,6 +30,26 @@ FAKE = {
 }
 
 
+def _fold(text: str) -> str:
+    """Lowercase, no accents, no dashes: « Pas-de-Calais » ~ « pas de calais »."""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def _split_city(city: str) -> tuple[str, str]:
+    """« Montreuil, Pas-de-Calais », « Montreuil en Pas-de-Calais » or « Montreuil (62) »
+    → ("Montreuil", "Pas-de-Calais" / "78"). Several towns share a name; the hint picks one."""
+    m = re.match(r"^(.+?)\s*(?:,|\(|\s+en\s+|\s+dans\s+l[ae']\s*)\s*(.+?)\)?$", city)
+    return (m.group(1).strip(), m.group(2).strip()) if m else (city, "")
+
+
+def _matches(hit: dict, hint: str) -> bool:
+    h = _fold(hint)
+    if h.isdigit():  # department number: postcodes start with it
+        return any(str(pc).startswith(h) for pc in hit.get("postcodes") or [])
+    return any(h and h in _fold(str(hit.get(k) or "")) for k in ("admin1", "admin2", "admin3", "country"))
+
+
 def _place() -> tuple[float, float, str]:
     city = os.environ.get("KD_WEATHER_CITY", "Paris").strip() or "Paris"
     lat, lon = os.environ.get("KD_WEATHER_LAT"), os.environ.get("KD_WEATHER_LON")
@@ -35,12 +57,18 @@ def _place() -> tuple[float, float, str]:
         return float(lat), float(lon), city
     key = "geo:" + city
     if key not in _cache:
-        r = requests.get(GEOCODE_URL, params={"name": city, "count": 1, "language": "fr", "format": "json"}, timeout=8)
+        name, hint = _split_city(city)
+        r = requests.get(GEOCODE_URL, params={"name": name, "count": 10, "language": "fr", "format": "json"}, timeout=8)
         r.raise_for_status()
-        hit = (r.json().get("results") or [None])[0]
-        if not hit:
+        hits = r.json().get("results") or []
+        if hint:
+            hits = [h for h in hits if _matches(h, hint)]
+        else:  # same name in several countries: prefer France
+            hits.sort(key=lambda h: h.get("country_code") != "FR")
+        if not hits:
             raise LookupError(f"unknown city: {city}")
-        _cache[key] = (hit["latitude"], hit["longitude"], hit.get("name", city))
+        hit = hits[0]
+        _cache[key] = (hit["latitude"], hit["longitude"], hit.get("name", name))
     return _cache[key]
 
 

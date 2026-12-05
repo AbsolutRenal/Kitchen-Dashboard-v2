@@ -95,7 +95,11 @@ so it ends in a real recipe with cooking mode and timers.
 the Pi, the button reads « 📱 Sur mon téléphone ». It shows a QR code: scanned
 with a phone, it opens Claude (claude.ai) with the request already written, so
 the answer comes from your own Claude plan (Pro, Max…) at no extra cost. With a
-key, the ideas appear directly on the dashboard (API, paid per request).
+key, the ideas appear directly on the dashboard (API, paid per request), and
+the round 📱 button next to « Des idées » still sends the same request to the
+phone. Under the wishes, the screen shows what this month's requests cost and,
+if you tell it how much credit you loaded (`KD_AI_CREDIT`), an estimate of what
+is left.
 
 ![Recipe ideas on the phone](docs/screenshots/14-ideas-phone.jpg)
 
@@ -192,9 +196,14 @@ flowchart LR
   (`ANTHROPIC_API_KEY`) stays in the Pi's `.env`. Without a key,
   `POST /api/ideas/link` builds a short French prompt and returns a
   `https://claude.ai/new?q=…` link with its QR code (SVG, `qrcode`), to be
-  answered on the phone by the user's Claude subscription.
+  answered on the phone by the user's Claude subscription. The API gives no
+  credit balance, so each call's tokens and estimated cost (Opus 5.5 prices)
+  go in the `ai_usage` table; `GET /api/ideas/usage` sums them.
 - **Weather:** [Open-Meteo](https://open-meteo.com), free and keyless; the
   backend geocodes `KD_WEATHER_CITY` once and caches the forecast 15 minutes.
+  Towns that share a name take their department: « Montreuil en Pas-de-Calais »,
+  « Montreuil, Pas-de-Calais » or « Montreuil (62) ». When it fails, the block
+  says so and tries again every minute.
 - **Shopping list:** a SQLite table on the Pi; the QR code is an SVG made by
   the backend (`qrcode`) holding the list as plain text.
 - **Timers, cooking progress, last recipe:** kept in the browser's
@@ -257,9 +266,9 @@ are never overwritten.
 bash tests/run-tests.sh
 ```
 
-This runs 24 backend tests (pytest, on real saved pages from Marmiton, 750g,
+This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 32 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 35 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the

@@ -353,6 +353,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 /* ---------------------------------------------------------------- weather (home) */
 .weather { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
 .weather[hidden] { display: none; }
+.weather.off { font-size: 13px; }
 .w-icon { font-size: 30px; line-height: 1; }
 .w-temp { font: 200 34px/1 var(--sans); letter-spacing: -1px; }
 .w-txt { display: flex; flex-direction: column; font-size: 14px; min-width: 0; }
@@ -379,6 +380,8 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 /* ---------------------------------------------------------------- ideas (Claude) */
 #s-ideas { grid-template-columns: 220px minmax(0, 1fr); gap: 18px; }
 #s-ideas .big { font-size: 30px; line-height: 1.1; }
+.ideas-usage { margin-top: auto; padding-top: 10px; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.ideas-usage b { color: var(--ink); font-weight: 600; }
 .ideas-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; min-height: 0; padding-bottom: 20px; }
 .idea { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border: 0; text-align: left; min-width: 0; }
 .idea:active { transform: scale(0.98); }
@@ -388,6 +391,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 .idea .uses { color: var(--sage); }
 .idea .go { width: 100%; margin-top: 6px; color: var(--terra); font-weight: 500; font-size: 12.5px; }
 .btn:disabled { opacity: 0.55; }
+#ideas-phone { padding: 0 14px; font-size: 18px; margin-right: 6px; }
 
 /* ideas through the phone (no API key): QR code + the prefilled request */
 .phone-ask { grid-column: 1 / -1; display: flex; gap: 18px; align-items: center; padding: 16px; }

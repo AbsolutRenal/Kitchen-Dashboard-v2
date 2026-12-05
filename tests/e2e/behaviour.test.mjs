@@ -348,6 +348,22 @@ await test('home shows the weather (fixed forecast in tests)', async () => {
   assert.match(await p.textContent('#weather'), /\d+°.*Éclaircies.*Paris/);
 });
 
+await test('weather unavailable: the home says so and retries every minute until it answers', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 480 }, hasTouch: true, locale: 'fr-FR' });
+  openContexts.push(ctx);
+  const p = await ctx.newPage();
+  let down = true;
+  await p.route('**/api/weather', (route) => (down ? route.fulfill({ status: 503, json: { error: 'weather_unavailable' } }) : route.fallback()));
+  await p.clock.install();
+  await p.goto(APP + '?demo=1');
+  await p.waitForSelector('#weather.off:not([hidden])');
+  assert.match(await p.textContent('#weather'), /Météo indisponible/);
+  down = false;
+  await p.clock.runFor(61_000);
+  await p.waitForSelector('#weather:not(.off)');
+  assert.match(await p.textContent('#weather'), /\d+°.*Paris/);
+});
+
 await test('shopping list: unticked ingredients from a recipe, QR code, tick, type an item, remove', async () => {
   const p = await newPage();
   await openRatatouille(p);
@@ -407,6 +423,28 @@ await test('ideas: fridge + wishes → 4 ideas from Claude (fixed in tests); an 
   assert.equal(await p.textContent('#back'), '← Idées');
 });
 
+await test('ideas with a key: the 📱 button still opens the request on the phone (QR code)', async () => {
+  const p = await newPage();
+  await go(p, 'ideas');
+  assert.match(await p.textContent('#ideas-go'), /Des idées/);
+  await p.fill('#ideas-q', 'poireaux');
+  await p.tap('#ideas-phone');
+  await p.waitForSelector('.phone-ask .qr svg');
+  assert.match(await p.textContent('.phone-ask .prompt'), /Frigo : poireaux\./);
+});
+
+await test('ideas: the screen shows what the requests of the month cost and the credit left', async () => {
+  const p = await newPage();
+  await p.route('**/api/ideas/usage', (route) => route.fulfill({ json: { month_requests: 3, month_usd: 0.132, total_requests: 3, total_usd: 0.132, credit_usd: 5, left_usd: 4.87 } }));
+  await p.reload();
+  await p.waitForSelector('.screen.active');
+  await go(p, 'ideas');
+  await p.waitForSelector('#ideas-usage:not([hidden])');
+  const t = await p.textContent('#ideas-usage');
+  assert.match(t, /Ce mois-ci : 3 demandes · ~0,13 \$/);
+  assert.match(t, /Crédit restant : ~4,87 \$/);
+});
+
 await test('ideas without an Anthropic key: a QR code opens Claude on the phone with the request written', async () => {
   const p = await newPage();
   await p.route('**/api/config', async (route) => {
@@ -417,6 +455,7 @@ await test('ideas without an Anthropic key: a QR code opens Claude on the phone 
   await p.waitForSelector('.screen.active');
   await go(p, 'ideas');
   assert.match(await p.textContent('#ideas-go'), /téléphone/);
+  assert.equal(await p.isVisible('#ideas-phone'), false, 'no second phone button without a key');
   await p.fill('#ideas-q', 'poireaux');
   await p.tap('#ideas-go');
   await p.waitForSelector('.phone-ask .qr svg');

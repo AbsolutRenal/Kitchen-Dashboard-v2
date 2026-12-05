@@ -12,8 +12,14 @@ Without a key, POST /api/ideas/link writes the same request as a French
 message and returns a claude.ai link (and its QR code) that opens a new chat
 with it prefilled on the phone: the user's own Claude subscription answers.
 
-Needs ANTHROPIC_API_KEY in the Pi's .env for ideas on the dashboard itself. KD_DEMO=1 or KD_IDEAS_FAKE=1 serve
-fixed ideas (tests, screenshots) without calling the API.
+Needs ANTHROPIC_API_KEY in the Pi's .env for ideas on the dashboard itself.
+KD_DEMO=1 or KD_IDEAS_FAKE=1 serve fixed ideas (tests, screenshots) without
+calling the API.
+
+The API has no endpoint for the remaining credit, so each call's tokens and
+estimated cost are kept in the ai_usage table. GET /api/ideas/usage sums them
+(this month, all time) and, when KD_AI_CREDIT says how many dollars were loaded,
+estimates what is left (calls made from elsewhere with the same key not counted).
 """
 from __future__ import annotations
 
@@ -33,6 +39,8 @@ import db
 bp = Blueprint("ideas", __name__, url_prefix="/api/ideas")
 
 MODEL = "claude-opus-5-5"
+# US dollars per million tokens (input, output): Claude Opus 5.5, December 2026.
+PRICE = {"claude-opus-5-5": (4.0, 20.0)}
 MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août",
           "septembre", "octobre", "novembre", "décembre"]
 
@@ -115,10 +123,40 @@ def ask_claude(prompt: str) -> dict:
         system=SYSTEM,
         messages=[{"role": "user", "content": prompt}],
     )
+    record_usage(resp)   # billed even when refused
     if resp.stop_reason == "refusal":
         raise ValueError("refused")
     text = next(b.text for b in resp.content if b.type == "text")
     return json.loads(text)
+
+
+def record_usage(resp) -> None:
+    usage = getattr(resp, "usage", None)
+    if usage is None:
+        return
+    tokens_in = (getattr(usage, "input_tokens", 0) or 0) + (getattr(usage, "cache_creation_input_tokens", 0) or 0) \
+        + (getattr(usage, "cache_read_input_tokens", 0) or 0)
+    tokens_out = getattr(usage, "output_tokens", 0) or 0
+    model = getattr(resp, "model", None) or MODEL
+    p_in, p_out = PRICE.get(model, PRICE[MODEL])   # a fallback model is priced as Opus (estimate)
+    cost = (tokens_in * p_in + tokens_out * p_out) / 1_000_000
+    with db.connect() as conn:
+        conn.execute("INSERT INTO ai_usage (model, input_tokens, output_tokens, cost_usd) VALUES (?, ?, ?, ?)",
+                     (model, tokens_in, tokens_out, cost))
+
+
+def usage_summary() -> dict:
+    with db.connect() as conn:
+        month = conn.execute("SELECT COUNT(*) n, COALESCE(SUM(cost_usd), 0) usd FROM ai_usage "
+                             "WHERE strftime('%Y-%m', at) = strftime('%Y-%m', 'now', 'localtime')").fetchone()
+        total = conn.execute("SELECT COUNT(*) n, COALESCE(SUM(cost_usd), 0) usd FROM ai_usage").fetchone()
+    try:
+        credit = float(os.environ.get("KD_AI_CREDIT", "").replace(",", ".")) or None
+    except ValueError:
+        credit = None
+    return {"month_requests": month["n"], "month_usd": round(month["usd"], 4),
+            "total_requests": total["n"], "total_usd": round(total["usd"], 4),
+            "credit_usd": credit, "left_usd": round(max(credit - total["usd"], 0), 2) if credit else None}
 
 
 def chat_prompt(fridge: str, wishes: list[str], saved: list[str], today: dt.date) -> str:
@@ -132,6 +170,11 @@ def chat_prompt(fridge: str, wishes: list[str], saved: list[str], today: dt.date
         lines.append("J'aime : " + ", ".join(saved) + ".")
     lines.append("Pour chacune : nom, pourquoi en une phrase, temps, ce qu'elle utilise du frigo.")
     return "\n".join(lines)
+
+
+@bp.get("/usage")
+def usage():
+    return jsonify(usage_summary())
 
 
 @bp.post("/link")

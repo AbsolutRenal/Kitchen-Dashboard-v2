@@ -50,6 +50,25 @@ async function askOnPhone() {
       el('span', { class: 'prompt', textContent: j.prompt }))));
 }
 
+const usd = (n) => n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
+
+// What the dashboard's own requests cost (the API does not give the credit left).
+export async function refreshUsage() {
+  const box = $('ideas-usage');
+  if (!onDashboard) { box.hidden = true; return; }
+  try {
+    const u = await (await fetch('/api/ideas/usage')).json();
+    const n = u.month_requests;
+    const parts = [el('span', { textContent: `Ce mois-ci : ${n} demande${n > 1 ? 's' : ''} · ` }),
+      el('b', { textContent: '~' + usd(u.month_usd) })];
+    if (u.left_usd != null) parts.push(el('br'), el('span', { textContent: 'Crédit restant : ' }), el('b', { textContent: '~' + usd(u.left_usd) }));
+    box.replaceChildren(...parts);
+    box.hidden = false;
+  } catch {
+    box.hidden = true;
+  }
+}
+
 async function ask() {
   if (busy) return;
   if (!onDashboard) return askOnPhone().catch(() => message(ERRORS.offline));
@@ -69,6 +88,7 @@ async function ask() {
   } finally {
     busy = false;
     $('ideas-go').disabled = false;
+    refreshUsage();
   }
 }
 
@@ -76,8 +96,12 @@ export async function initIdeas() {
   renderWishes();
   try { onDashboard = (await (await fetch('/api/config')).json()).ideas; } catch { onDashboard = true; }
   if (!onDashboard) $('ideas-go').textContent = '📱 Sur mon téléphone';
+  // With a key, the 📱 button still offers the phone path (Claude subscription, no API cost).
+  $('ideas-phone').hidden = !onDashboard;
+  $('ideas-phone').addEventListener('click', () => askOnPhone().catch(() => message(ERRORS.offline)));
+  refreshUsage();
   $('ideas-form').addEventListener('submit', (e) => { e.preventDefault(); ask(); });
   $('ideas-q').addEventListener('keyboard-go', ask);
-  message(onDashboard ? 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies, et demande des idées.'
+  message(onDashboard ? 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies, et demande des idées. 📱 : la même demande sur ton téléphone.'
     : 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies : un QR code ouvrira Claude sur ton téléphone avec la demande prête.');
 }

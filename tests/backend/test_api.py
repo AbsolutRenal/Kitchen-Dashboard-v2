@@ -170,6 +170,56 @@ def test_weather_maps_open_meteo_answer(client, monkeypatch):
     assert w["today"]["rain"] == 80 and w["hours"][1] == {"time": "13:00", "temp": 7.0, "code": 3}
 
 
+@pytest.mark.parametrize("city, lat", [
+    ("Montreuil en Pas-de-Calais", 50.46), ("Montreuil, Pas-de-Calais", 50.46), ("Montreuil (62)", 50.46),
+    ("Montreuil, Seine-Saint-Denis", 48.86), ("montreuil en seine saint denis", 48.86), ("Montreuil", 48.86),
+])
+def test_weather_city_with_department_picks_the_right_town(client, monkeypatch, city, lat):
+    from routes import weather
+    weather._cache.clear()
+    monkeypatch.delenv("KD_WEATHER_LAT", raising=False)
+    monkeypatch.delenv("KD_WEATHER_LON", raising=False)
+    monkeypatch.setenv("KD_WEATHER_CITY", city)
+    towns = [  # what Open-Meteo answers for « Montreuil », biggest first
+        {"name": "Montreuil", "latitude": 48.86, "longitude": 2.44, "country_code": "FR", "country": "France",
+         "admin1": "Île-de-France", "admin2": "Seine-Saint-Denis", "postcodes": ["93100"]},
+        {"name": "Montreuil", "latitude": 50.46, "longitude": 1.76, "country_code": "FR", "country": "France",
+         "admin1": "Île-de-France", "admin2": "Pas-de-Calais", "postcodes": ["62170"]},
+    ]
+    asked = []
+
+    class Resp:
+        def __init__(self, j): self.j = j
+        def raise_for_status(self): pass
+        def json(self): return self.j
+
+    def fake_get(url, params, timeout):
+        if "geocoding" in url:
+            asked.append(params["name"])
+            return Resp({"results": towns})
+        return Resp({"current": {"temperature_2m": 5, "weather_code": 0, "is_day": 1},
+                     "daily": {"temperature_2m_max": [8], "temperature_2m_min": [1], "weather_code": [0]}})
+    monkeypatch.setattr(weather.requests, "get", fake_get)
+    assert weather._place()[0] == lat
+    assert asked == ["Montreuil"] or asked == ["montreuil"]
+    assert client.get("/api/weather").json["city"] == "Montreuil"
+
+
+def test_weather_unknown_city_says_which(client, monkeypatch):
+    from routes import weather
+    weather._cache.clear()
+    monkeypatch.delenv("KD_WEATHER_LAT", raising=False)
+    monkeypatch.delenv("KD_WEATHER_LON", raising=False)
+    monkeypatch.setenv("KD_WEATHER_CITY", "Montreuil, Bretagne")
+
+    class Resp:
+        def raise_for_status(self): pass
+        def json(self): return {"results": [{"name": "Montreuil", "latitude": 1, "longitude": 1, "admin2": "Pas-de-Calais"}]}
+    monkeypatch.setattr(weather.requests, "get", lambda url, params, timeout: Resp())
+    r = client.get("/api/weather")
+    assert r.status_code == 503 and "Montreuil, Bretagne" in r.json["detail"]
+
+
 def test_ideas_without_key_says_so(client, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("KD_IDEAS_FAKE", raising=False)
@@ -204,6 +254,38 @@ def test_ideas_call_claude_with_season_fridge_and_saved_recipes(client, monkeypa
     assert "2 courgettes, feta" in prompt and "Rapide" in prompt and "Tarte aux poireaux" in prompt
     assert calls["model"] == "claude-opus-5-5" and calls["fallbacks"] == "default"
     assert calls["output_config"]["format"]["type"] == "json_schema"
+
+
+def test_ideas_usage_counts_what_the_dashboard_spends(client, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.delenv("KD_AI_CREDIT", raising=False)
+    from routes import ideas
+    u = client.get("/api/ideas/usage").json
+    assert u["month_requests"] == 0 and u["month_usd"] == 0 and u["left_usd"] is None
+
+    class Block:
+        type = "text"
+        text = json.dumps({"ideas": []})
+
+    class Usage:
+        input_tokens, output_tokens = 1000, 2000
+
+    class Messages:
+        def create(self, **kw):
+            return type("R", (), {"stop_reason": "end_turn", "content": [Block()], "usage": Usage(), "model": "claude-opus-5-5"})()
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            self.beta = type("B", (), {"messages": Messages()})()
+    monkeypatch.setattr(ideas.anthropic, "Anthropic", FakeClient)
+    client.post("/api/ideas", json={})
+    client.post("/api/ideas", json={})
+    u = client.get("/api/ideas/usage").json
+    # 1000 × $4/M + 2000 × $20/M = $0.044 per request
+    assert u["month_requests"] == 2 and abs(u["month_usd"] - 0.088) < 1e-9
+    monkeypatch.setenv("KD_AI_CREDIT", "5,00")
+    u = client.get("/api/ideas/usage").json
+    assert u["credit_usd"] == 5.0 and u["left_usd"] == 4.91
 
 
 def test_ideas_refusal_is_an_error_not_a_crash(client, monkeypatch):
