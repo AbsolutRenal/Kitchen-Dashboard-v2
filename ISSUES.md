@@ -18,11 +18,11 @@ risk; close it with the commit and the test that proves the fix.
 - V2 direction: test P2 on the Pi. Keep the in-page SDK if sound works,
   otherwise librespot/Raspotify + Web API (ADR-002).
 
-### RISK-003 Background photo missing
-- `src/frontend/assets/background.jpg` from V1 is not in the repository yet;
-  the gradient fallback is shown meanwhile. Waiting for the file from the user.
-
 ## Closed
+
+### RISK-003 Background photo missing
+- V1 photo added as `src/frontend/assets/background.jpg`, resized from 2340×1560 to
+  1600×1067 (lighter to decode on the Pi, still sharp at 800×480).
 
 ### BUG-001 Tapping the music bubble opens the Music tab
 - Fixed by design in V2: the bubble is its own `<button>`, no code path from

@@ -21,6 +21,6 @@ Tests: `tests/e2e/behaviour.test.mjs` (Chromium, 800×480, touch events).
 | C16 | Bubble visible as soon as a track is known; demo mode | « C9/C16 … », `--demo` / `?demo=1` |
 | C17 / BUG-001 | Bubble tap never opens the Music tab | « BUG-001 … » (30 taps incl. edges, on every tab) |
 | C18 | Redirect URI on 127.0.0.1 | `.env.example`, login link shown only on 127.0.0.1 |
-| C19 | Mountain photo + 25 % veil | `#bg` (photo file to add: `src/frontend/assets/background.jpg`) |
+| C19 | Mountain photo + 25 % veil | `#bg` + `src/frontend/assets/background.jpg` |
 | C20 | ISSUES.md kept up to date | `ISSUES.md` |
 | C21 | Docs aligned with the code | this folder, README, INSTALL |
