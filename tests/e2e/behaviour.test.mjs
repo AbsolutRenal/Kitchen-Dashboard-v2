@@ -99,7 +99,8 @@ await test('🏠 next to « ← » goes straight home, only when « ← » does 
   // the recipe column scrolls under the player strip, its last buttons can clear it
   await p.evaluate(() => { const c = document.querySelector('.rec-left'); c.scrollTop = c.scrollHeight; });
   const [cook, strip] = [await box(p, '#rec-cook'), await box(p, '#strip')];
-  assert.ok(cook.y + cook.height <= strip.y, 'Cuisiner above the strip once scrolled');
+  const band = await p.evaluate(() => innerHeight - parseFloat(getComputedStyle(document.getElementById('s-recipe'), '::after').height));
+  assert.ok(cook.y + cook.height <= band - 8, `Cuisiner clear of the blurred band once scrolled (${cook.y + cook.height} > ${band - 8})`);
   await p.tap('#home-btn');
   assert.equal(await screen(p), 'home');
   assert.equal(await p.isVisible('#back'), false);
