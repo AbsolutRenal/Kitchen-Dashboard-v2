@@ -42,6 +42,9 @@ export const library = (kind) => backend?.library(kind) ?? [];
 export const search = (q, kind) => backend?.search(q, kind) ?? [];
 /** Inside a playlist / album / artist: { name, sub, image, tracks, albums }. */
 export const detail = (item) => backend?.detail(item);
+/** « Titres likés » of the current Spotify account. */
+export const isSaved = async (uri) => (uri && backend ? backend.isSaved(uri) : false);
+export const setSaved = (uri, on) => backend?.setSaved(uri, on);
 
 // ======================================================================= demo
 const DEMO_COLORS = ['#b5651d', '#3d6b57', '#6b4a8a', '#8a3d3d', '#3d5a8a'];
@@ -104,7 +107,7 @@ function demoBackend() {
     toggle() { setState({ isPlaying: !state.isPlaying, position: livePosition() }); schedule(); },
     next() { load(pos + 1, true); },
     prev() { livePosition() > 3000 ? load(pos, true) : load(pos - 1, true); },
-    setVolume() {},
+    setVolume(pct) { (window.kdDemoVolumes ||= []).push(pct); },   // read by the e2e tests
     setShuffle(on) { setState({ shuffle: on }); },
     play({ contextUri, uris, offsetUri }, shuffle) {
       const sh = shuffle ?? state.shuffle;
@@ -113,6 +116,12 @@ function demoBackend() {
       start(list, contextUri || null, first, sh);
     },
     library: (kind) => (kind === 'track' ? DEMO_LIKED.map((i) => DEMO_TRACKS[i]) : pick(kind, '')),
+    isSaved: (uri) => DEMO_LIKED.includes(byUri(uri)),
+    setSaved(uri, on) {
+      const i = byUri(uri), at = DEMO_LIKED.indexOf(i);
+      if (on && at < 0) DEMO_LIKED.unshift(i);
+      if (!on && at >= 0) DEMO_LIKED.splice(at, 1);
+    },
     search: (q, kind) => pick(kind, q),
     detail(item) {
       const tracks = demoTracksOf(item.uri).map((i) => DEMO_TRACKS[i]);
@@ -229,6 +238,9 @@ function spotifyBackend(onError) {
     prev: () => cmd(() => web('/me/player/previous', { method: 'POST' })),
     setVolume: (pct) => cmd(() => web('/me/player/volume?volume_percent=' + Math.round(pct), { method: 'PUT' })),
     setShuffle: (on) => cmd(async () => { await shuffleCall(on); setState({ shuffle: on }); }),
+    // Since February 2026 saving goes through the generic /me/library (uris=…).
+    isSaved: async (uri) => !!(await web('/me/library/contains?uris=' + encodeURIComponent(uri)))?.[0],
+    setSaved: (uri, on) => web('/me/library?uris=' + encodeURIComponent(uri), { method: on ? 'PUT' : 'DELETE' }),
     play: ({ contextUri, uris, offsetUri, total }, shuffle) => cmd(async () => {
       const body = contextUri ? { context_uri: contextUri } : { uris };
       if (offsetUri) body.offset = { uri: offsetUri };

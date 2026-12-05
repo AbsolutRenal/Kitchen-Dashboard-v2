@@ -39,6 +39,11 @@ risk; close it with the commit and the test that proves the fix.
 - Spotify's February 2026 restrictions: an artist's « Titres populaires » may no
   longer be served (the artist page then shows only albums), and tracks of
   playlists the user does not own may be refused (message shown). To check on the Pi.
+- « ♥ » on the playing track (Music screen) saves it to « Titres likés » through
+  `PUT/DELETE /me/library` (the Feb 2026 replacement of `/me/tracks`). Needs
+  `user-library-modify`: the heart stays hidden until the user logs in again.
+- Volume is now sent while sliding (at most every 150 ms). If Spotify answers
+  429 (rate limit) on the Pi, raise the interval in music.js.
 
 ### RECIPES-001 Journal des Femmes cannot be searched
 - Its `robots.txt` forbids automated use of its search pages (`/search/`,

@@ -22,6 +22,8 @@ SCOPES = " ".join([
     # A V1 login lacks them: /status lists them in missing_scopes and the
     # Music tab offers to log in again.
     "user-library-read", "user-follow-read",
+    # « ♥ » on the playing track (PUT/DELETE /me/library).
+    "user-library-modify",
 ])
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 

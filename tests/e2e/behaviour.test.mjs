@@ -121,6 +121,32 @@ await test('round ✕ in every search field empties it, only while there is text
   }
 });
 
+await test('music: ♥ likes the playing track; volume follows the finger', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  const like = p.locator('#now-like');
+  await like.waitFor();
+  const before = await like.getAttribute('aria-pressed');
+  await like.tap();
+  assert.notEqual(await like.getAttribute('aria-pressed'), before);
+  // liked tracks list follows
+  await p.tap('#music-kinds [data-kind=track]');
+  const title = await p.textContent('#now-title');
+  await p.waitForFunction(() => document.querySelectorAll('#music-list .row').length > 0);
+  const names = await p.locator('#music-list .row .t').allTextContents();
+  assert.equal(names.includes(title), before === 'false', 'liked list updated');
+  await like.tap();
+  assert.equal(await like.getAttribute('aria-pressed'), before);
+  // sliding sends several volumes before the finger is lifted
+  const v = await box(p, '#volume');
+  await p.mouse.move(v.x + 4, v.y + v.height / 2);
+  await p.mouse.down();
+  for (let i = 1; i <= 10; i++) { await p.mouse.move(v.x + 4 + (i * (v.width - 8)) / 10, v.y + v.height / 2); await p.waitForTimeout(60); }
+  const during = await p.evaluate(() => (window.kdDemoVolumes || []).length);
+  await p.mouse.up();
+  assert.ok(during >= 2, 'volume sent while sliding: ' + during);
+});
+
 await test('player block on the home drives the music; strip only on recipe screens', async () => {
   const p = await newPage();
   const first = await p.textContent('#pb-title');

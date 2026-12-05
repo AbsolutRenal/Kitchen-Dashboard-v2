@@ -50,6 +50,7 @@ function renderState(s) {
   $('strip-artist').textContent = s.artist;
   $('strip').hidden = !(s.known && nav.hasStrip());
   document.body.classList.toggle('strip-on', !$('strip').hidden);
+  if ((s.known ? s.trackUri : null) !== likeUri) refreshLike(s);
   $('now-shuffle').classList.toggle('on', !!s.shuffle);
   $('now-shuffle').setAttribute('aria-pressed', String(!!s.shuffle));
   for (const row of document.querySelectorAll('#music-list .row')) {
@@ -197,6 +198,39 @@ function playAll(shuffle) {
 
 const refresh = () => (views.length ? showDetail() : showList());
 
+// ------------------------------------------------------------------ ♥ liked track
+let likeUri = null, liked = false;
+function paintLike() {
+  const b = $('now-like');
+  b.hidden = !likeUri || player.missingScopes.includes('user-library-modify');
+  b.classList.toggle('on', liked);
+  b.setAttribute('aria-pressed', String(liked));
+  b.setAttribute('aria-label', liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés');
+}
+async function refreshLike(s) {
+  likeUri = s.known ? s.trackUri : null;
+  liked = false;
+  paintLike();
+  if (!likeUri) return;
+  const uri = likeUri;
+  const saved = await player.isSaved(uri).catch(() => false);
+  if (uri === likeUri) { liked = saved; paintLike(); }
+}
+async function toggleLike() {
+  if (!likeUri) return;
+  const uri = likeUri, on = !liked;
+  liked = on; paintLike();                       // instant feedback, undone on failure
+  try {
+    await player.setSaved(uri, on);
+    cache.delete('l:track');
+    toast(on ? '♥ Ajouté aux titres likés' : 'Retiré des titres likés');
+    if (nav.current() === 'music' && kind === 'track' && !query) showList();
+  } catch (e) {
+    if (uri === likeUri) { liked = !on; paintLike(); }
+    playerError(e);
+  }
+}
+
 // ------------------------------------------------------------------ init
 export function initMusic() {
   // Same buttons on the music screen, the home player block and the strip (shuffle: music screen only).
@@ -208,7 +242,16 @@ export function initMusic() {
       shuffle: () => player.setShuffle(!player.getState().shuffle),
     })[b.dataset.action]?.();
   });
-  $('volume').addEventListener('change', (e) => player.setVolume(Number(e.target.value)));
+  // Volume follows the finger: sent while sliding, at most every 150 ms, and once more on release.
+  let volAt = 0, volTimer;
+  const sendVolume = () => { clearTimeout(volTimer); volAt = Date.now(); player.setVolume(Number($('volume').value)); };
+  $('volume').addEventListener('input', () => {
+    const wait = 150 - (Date.now() - volAt);
+    if (wait <= 0) sendVolume();
+    else { clearTimeout(volTimer); volTimer = setTimeout(sendVolume, wait); }
+  });
+  $('volume').addEventListener('change', sendVolume);
+  $('now-like').addEventListener('click', toggleLike);
   for (const b of document.querySelectorAll('#music-kinds button')) {
     b.addEventListener('click', () => { clearTimeout(searchTimer); kind = b.dataset.kind; query = $('music-q').value; showList(); });
   }
