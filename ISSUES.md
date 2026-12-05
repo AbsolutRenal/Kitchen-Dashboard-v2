@@ -50,6 +50,12 @@ risk; close it with the commit and the test that proves the fix.
 
 ## Closed
 
+### KIOSK-001 Opening the browser on the Pi made the kiosk open a tab every few seconds
+- The kiosk used the normal Chromium profile. With the browser already open,
+  the kiosk's Chromium handed the URL to it (new tab) and exited; systemd
+  restarted it every 5 s. The kiosk now has its own profile
+  (`~/.config/kitchen-kiosk-chromium`), so both run side by side.
+
 ### TOUCH-001 Lists did not scroll with a finger on the Pi
 - On the Pi the touch screen can reach Chromium as a mouse (X11/XWayland, or
   touch not recognised), and a mouse drag does not scroll a page. Fixed by

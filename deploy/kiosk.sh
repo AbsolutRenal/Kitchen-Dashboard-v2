@@ -26,11 +26,17 @@ fi
 for _ in $(seq 1 60); do curl -fsS "${URL}api/health" >/dev/null 2>&1 && break; sleep 1; done
 
 CHROMIUM="$(command -v chromium-browser || command -v chromium)"
+# Own profile: if the normal browser is open, a Chromium started on the same
+# profile only opens a tab in it and exits at once, and systemd starts it again
+# every few seconds (a new tab each time). A separate profile is a separate
+# browser, so the kiosk and the normal browser never mix.
+PROFILE="$HOME/.config/kitchen-kiosk-chromium"
+mkdir -p "$PROFILE"
 # Kiosk restarts must not show the "restore pages?" bubble.
-PREFS="$HOME/.config/chromium/Default/Preferences"
+PREFS="$PROFILE/Default/Preferences"
 [ -f "$PREFS" ] && sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"Crashed"/"exit_type":"Normal"/' "$PREFS"
 
-exec "$CHROMIUM" "${OZONE[@]}" --kiosk "$URL" \
+exec "$CHROMIUM" "${OZONE[@]}" --user-data-dir="$PROFILE" --kiosk "$URL" \
   --noerrdialogs --disable-infobars --disable-session-crashed-bubble --disable-restore-session-state \
   --no-first-run --touch-events=enabled --disable-pinch --overscroll-history-navigation=0 \
   --autoplay-policy=no-user-gesture-required --check-for-update-interval=31536000 \
