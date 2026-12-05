@@ -4,11 +4,11 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
-User=pi
-WorkingDirectory=/home/pi/devel/kitchen-dashboard
+User=@USER@
+WorkingDirectory=@APP_DIR@
 # Same .env as V1; "-" = start anyway if it is missing (recipes still work).
-EnvironmentFile=-/home/pi/devel/kitchen-dashboard/.env
-ExecStart=/home/pi/devel/kitchen-dashboard/.venv/bin/python src/backend/app.py
+EnvironmentFile=-@APP_DIR@/.env
+ExecStart=@APP_DIR@/.venv/bin/python src/backend/app.py
 Restart=on-failure
 RestartSec=5
 

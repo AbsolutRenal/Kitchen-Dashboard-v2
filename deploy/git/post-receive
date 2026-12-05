@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Installed in /home/pi/repos/kitchen-dashboard.git/hooks/post-receive by
+# Installed in @GIT_DIR@/hooks/post-receive by
 # scripts/migrate-from-v1.sh. On "git push pi master": checks the code out in
 # the app folder, updates Python packages when requirements.txt changed,
 # restarts the backend AND the kiosk (V1 only restarted the backend, so the
 # screen kept the old page). Never touches .env or data/ (not in the repo).
 set -euo pipefail
-GIT_DIR="/home/pi/repos/kitchen-dashboard.git"
-DEPLOY_DIR="/home/pi/devel/kitchen-dashboard"
+GIT_DIR="@GIT_DIR@"
+DEPLOY_DIR="@APP_DIR@"
 BRANCH="master"
 ZERO="0000000000000000000000000000000000000000"
 

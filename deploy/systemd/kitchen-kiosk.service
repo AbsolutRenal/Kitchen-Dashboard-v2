@@ -4,10 +4,10 @@ After=graphical.target kitchen-backend.service
 Wants=kitchen-backend.service
 
 [Service]
-User=pi
+User=@USER@
 # kiosk.sh waits for the desktop session (Wayland on Bookworm, or X11) and for
 # the backend, then starts Chromium on http://127.0.0.1:5000.
-ExecStart=/home/pi/devel/kitchen-dashboard/deploy/kiosk.sh
+ExecStart=@APP_DIR@/deploy/kiosk.sh
 Restart=always
 RestartSec=5
 

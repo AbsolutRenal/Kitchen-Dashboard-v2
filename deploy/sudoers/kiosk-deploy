@@ -1,3 +1,3 @@
 # /etc/sudoers.d/kiosk-deploy — lets the git hook restart the app without a password.
 # Both paths: /bin is a link to /usr/bin on Bookworm, sudo matches the path typed.
-pi ALL=(ALL) NOPASSWD: /bin/systemctl restart kitchen-backend, /bin/systemctl restart kitchen-kiosk, /usr/bin/systemctl restart kitchen-backend, /usr/bin/systemctl restart kitchen-kiosk
+@USER@ ALL=(ALL) NOPASSWD: /bin/systemctl restart kitchen-backend, /bin/systemctl restart kitchen-kiosk, /usr/bin/systemctl restart kitchen-backend, /usr/bin/systemctl restart kitchen-kiosk

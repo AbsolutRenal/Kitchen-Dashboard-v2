@@ -18,9 +18,12 @@
 # Safe to run again (each run makes its own archive).
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/home/pi/devel/kitchen-dashboard}"
-GIT_DIR="${KD_GIT_DIR:-/home/pi/repos/kitchen-dashboard.git}"   # not named GIT_DIR in the environment: git reads that
-BACKUP_DIR="${BACKUP_DIR:-/home/pi/backups}"
+# Run it as the Pi user that owns the app (not root). Paths follow that user's
+# home folder: the V1 doc said /home/pi, but the user may have another name.
+KD_USER="${KD_USER:-$(id -un)}"
+APP_DIR="${APP_DIR:-$HOME/devel/kitchen-dashboard}"
+GIT_DIR="${KD_GIT_DIR:-$HOME/repos/kitchen-dashboard.git}"   # not named GIT_DIR in the environment: git reads that
+BACKUP_DIR="${BACKUP_DIR:-$HOME/backups}"
 ETC="${ETC:-/etc}"                       # overridable for tests only
 SUDO="${SUDO-sudo}"
 HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:5000/api/health}"
@@ -44,6 +47,8 @@ run()  { echo "  + $*"; [ "$DRY" = 1 ] || "$@"; }
 
 # ------------------------------------------------------------- 1. prerequisites
 say "Checking prerequisites"
+[ "$(id -u)" != 0 ] || [ -n "${KD_ALLOW_ROOT:-}" ] || fail "Run as your normal user (not root / sudo): it uses sudo itself when needed"
+echo "  user: $KD_USER   app: $APP_DIR   repo: $GIT_DIR"
 [ -d "$GIT_DIR" ] || fail "No bare repository at $GIT_DIR (push V2 first, see INSTALL.md)"
 git --git-dir="$GIT_DIR" rev-parse --verify -q "$BRANCH" >/dev/null \
   || fail "Branch $BRANCH not in $GIT_DIR: run 'git push --force pi master' from the Mac first"
@@ -126,14 +131,25 @@ say "Python packages (new .venv)"
 run python3 -m venv "$APP_DIR/.venv"
 run "$APP_DIR/.venv/bin/pip" install --quiet --disable-pip-version-check -r "$APP_DIR/requirements.txt"
 
-say "Services, sudoers rule and git hook"
-run $SUDO install -m 0644 "$APP_DIR/deploy/systemd/kitchen-backend.service" "$ETC/systemd/system/kitchen-backend.service"
-run $SUDO install -m 0644 "$APP_DIR/deploy/systemd/kitchen-kiosk.service" "$ETC/systemd/system/kitchen-kiosk.service"
-if [ "$DRY" = 0 ] && command -v visudo >/dev/null; then
-  visudo -cf "$APP_DIR/deploy/sudoers/kiosk-deploy" >/dev/null || fail "sudoers rule invalid"
+say "Services, sudoers rule and git hook (for user $KD_USER)"
+RENDER="$(mktemp -d)"
+render() {   # deploy/ templates use @USER@, @APP_DIR@, @GIT_DIR@
+  sed -e "s|@USER@|$KD_USER|g" -e "s|@APP_DIR@|$APP_DIR|g" -e "s|@GIT_DIR@|$GIT_DIR|g" "$APP_DIR/$1" > "$RENDER/$(basename "$1")"
+  echo "$RENDER/$(basename "$1")"
+}
+if [ "$DRY" = 0 ]; then
+  BACKEND_UNIT="$(render deploy/systemd/kitchen-backend.service)"
+  KIOSK_UNIT="$(render deploy/systemd/kitchen-kiosk.service)"
+  SUDOERS="$(render deploy/sudoers/kiosk-deploy)"
+  HOOK="$(render deploy/git/post-receive)"
+  if command -v visudo >/dev/null; then visudo -cf "$SUDOERS" >/dev/null || fail "sudoers rule invalid"; fi
+else
+  BACKEND_UNIT=kitchen-backend.service KIOSK_UNIT=kitchen-kiosk.service SUDOERS=kiosk-deploy HOOK=post-receive
 fi
-run $SUDO install -m 0440 "$APP_DIR/deploy/sudoers/kiosk-deploy" "$ETC/sudoers.d/kiosk-deploy"
-run install -m 0755 "$APP_DIR/deploy/git/post-receive" "$GIT_DIR/hooks/post-receive"
+run $SUDO install -m 0644 "$BACKEND_UNIT" "$ETC/systemd/system/kitchen-backend.service"
+run $SUDO install -m 0644 "$KIOSK_UNIT" "$ETC/systemd/system/kitchen-kiosk.service"
+run $SUDO install -m 0440 "$SUDOERS" "$ETC/sudoers.d/kiosk-deploy"
+run install -m 0755 "$HOOK" "$GIT_DIR/hooks/post-receive"
 run git --git-dir="$GIT_DIR" symbolic-ref HEAD "refs/heads/$BRANCH"
 run $SUDO systemctl daemon-reload
 run $SUDO systemctl enable kitchen-backend kitchen-kiosk
@@ -151,7 +167,7 @@ if [ "$DRY" = 0 ]; then
 fi
 trap - ERR
 run $SUDO systemctl start kitchen-kiosk
-rm -rf "$KEEP_TMP"
+rm -rf "$KEEP_TMP" "$RENDER"
 
 say "V2 installed in $APP_DIR."
 echo "  V1 archive: $ARCHIVE"
