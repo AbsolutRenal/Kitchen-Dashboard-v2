@@ -49,6 +49,7 @@ function renderState(s) {
   $('strip-title').textContent = s.title;
   $('strip-artist').textContent = s.artist;
   $('strip').hidden = !(s.known && nav.hasStrip());
+  document.body.classList.toggle('strip-on', !$('strip').hidden);
   $('now-shuffle').classList.toggle('on', !!s.shuffle);
   $('now-shuffle').setAttribute('aria-pressed', String(!!s.shuffle));
   for (const row of document.querySelectorAll('#music-list .row')) {

@@ -84,6 +84,26 @@ await test('« ← » goes back where it came from and says where', async () => 
   assert.equal(await screen(p), 'home');
 });
 
+await test('🏠 next to « ← » goes straight home, only when « ← » does not', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  assert.equal(await p.isVisible('#home-btn'), false, 'back already goes home');
+  await p.tap('#back');
+  await p.fill('#home-q', 'ratatouille');
+  await p.tap('#home-search .btn');
+  await p.waitForFunction(() => document.querySelectorAll('#results-grid .rcard').length > 0, null, { timeout: 8000 });
+  await p.locator('#results-grid .rcard').first().tap();
+  await p.waitForSelector('#s-recipe.active .ing', { timeout: 8000 });
+  const [b, h] = [await box(p, '#back'), await box(p, '#home-btn')];
+  assert.ok(h.x > b.x + b.width && Math.abs(h.y - b.y) < 2, 'right of « ← »');
+  // the recipe column ends above the player strip
+  const [col, strip] = [await box(p, '.rec-left'), await box(p, '#strip')];
+  assert.ok(col.y + col.height <= strip.y + 1, 'column above the strip');
+  await p.tap('#home-btn');
+  assert.equal(await screen(p), 'home');
+  assert.equal(await p.isVisible('#back'), false);
+});
+
 await test('player block on the home drives the music; strip only on recipe screens', async () => {
   const p = await newPage();
   const first = await p.textContent('#pb-title');

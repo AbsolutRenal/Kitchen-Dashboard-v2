@@ -19,6 +19,8 @@ function render() {
   const back = $('back');
   back.hidden = s === 'home';
   back.textContent = s === 'cook' ? '✕ Quitter' : '← ' + NAMES[stack.at(-2) || 'home'];
+  // A straight way home when « ← » does not already go there.
+  $('home-btn').hidden = stack.length <= 2;
   document.body.dataset.screen = s;
   listeners.forEach((fn) => fn(s));
 }

@@ -63,7 +63,7 @@
 
   <!-- ============================================================ recipe -->
   <section class="screen" id="s-recipe" data-screen="recipe">
-    <div class="rec-left">
+    <div class="rec-left scroll">
       <div class="plate big-plate" id="rec-plate"></div>
       <h1 class="serif" id="rec-title"></h1>
       <div class="mut small" id="rec-meta"></div>
@@ -171,7 +171,10 @@
 </main>
 
 <!-- Back to the previous screen (label: where it goes). Hidden on the home. -->
-<button class="pill back-btn" id="back" type="button">← Accueil</button>
+<div class="topnav" id="topnav">
+  <button class="pill back-btn" id="back" type="button">← Accueil</button>
+  <button class="pill home-btn" id="home-btn" type="button" data-go="home" aria-label="Accueil" hidden><svg viewBox="0 0 24 24"><path d="M12 3.2 2.5 11h2.8v9h5.2v-6h3v6h5.2v-9h2.8z"/></svg></button>
+</div>
 
 <!-- Compact player strip, bottom left, on the screens that have room for it. -->
 <div class="strip" id="strip" hidden>
