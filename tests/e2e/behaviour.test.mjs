@@ -315,6 +315,42 @@ await test('French date and clock on the home screen', async () => {
   assert.match(await p.textContent('#date'), /^(Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche) \d+ \S+ \d{4}$/);
 });
 
+await test('lists scroll by dragging, also when the screen sends mouse events (Pi); a drag does not tap', async () => {
+  const p = await newPage();
+  await p.tap('.tab[data-tab=music]');
+  await p.evaluate(() => {
+    const l = document.getElementById('music-list');
+    for (let i = 0; i < 40; i++) {
+      const b = document.createElement('button'); b.className = 'row'; b.textContent = 'ligne ' + i;
+      b.onclick = () => { window.tapped = (window.tapped || 0) + 1; };
+      l.append(b);
+    }
+  });
+  const b = await box(p, '#music-list');
+  const x = b.x + b.width / 2;
+  // touch screen seen as a mouse
+  await p.mouse.move(x, b.y + b.height - 15);
+  await p.mouse.down();
+  for (let i = 1; i <= 10; i++) await p.mouse.move(x, b.y + b.height - 15 - 15 * i);
+  await p.mouse.up();
+  const top = await p.$eval('#music-list', (e) => e.scrollTop);
+  assert.ok(top >= 140, 'mouse drag scrolled ' + top);
+  assert.equal(await p.evaluate(() => window.tapped || 0), 0, 'the drag opened a row');
+  // a plain click still works
+  await p.waitForTimeout(400);
+  await p.mouse.click(x, b.y + 30);
+  assert.equal(await p.evaluate(() => window.tapped || 0), 1);
+  // real touch: the browser's own scrolling
+  await p.$eval('#music-list', (e) => { e.scrollTop = 0; });
+  const s = await p.context().newCDPSession(p);
+  const pt = (y) => [{ x, y }];
+  await s.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(b.y + b.height - 15) });
+  for (let i = 1; i <= 10; i++) await s.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(b.y + b.height - 15 - 15 * i) });
+  await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await p.waitForTimeout(300);
+  assert.ok(await p.$eval('#music-list', (e) => e.scrollTop) > 50, 'touch swipe scrolled');
+});
+
 await test('no JavaScript errors on any page used above', async () => {
   const p = await newPage();
   for (const t of ['recipes', 'music', 'home']) await p.tap(`.tab[data-tab=${t}]`);

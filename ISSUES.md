@@ -32,6 +32,13 @@ risk; close it with the commit and the test that proves the fix.
 
 ## Closed
 
+### TOUCH-001 Lists did not scroll with a finger on the Pi
+- On the Pi the touch screen can reach Chromium as a mouse (X11/XWayland, or
+  touch not recognised), and a mouse drag does not scroll a page. Fixed by
+  `js/dragscroll.js`: dragging any `.scroll` list with a "mouse" scrolls it,
+  with momentum, and does not open the card it started on. Real touch keeps
+  Chromium's own scrolling. Tested both ways in e2e.
+
 ### RISK-003 Background photo missing
 - V1 photo added as `src/frontend/assets/background.jpg`, resized from 2340×1560 to
   1600×1067 (lighter to decode on the Pi, still sharp at 800×480).

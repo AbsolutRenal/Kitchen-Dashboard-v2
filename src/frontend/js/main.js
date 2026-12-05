@@ -7,8 +7,10 @@ import { initPlayer } from './player.js';
 import { initBubble, close as closeBubble } from './bubble.js';
 import { initMusic, playerError } from './music.js';
 import * as nav from './nav.js';
+import { initDragScroll } from './dragscroll.js';
 
 initClock();
+initDragScroll();
 initKeyboard();
 initRecipes();
 nav.onChange(() => { closeKeyboard(); closeBubble(); });   // changing screen closes overlays
