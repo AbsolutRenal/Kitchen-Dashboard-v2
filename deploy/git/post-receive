@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Installed in /home/pi/repos/kitchen-dashboard.git/hooks/post-receive by
+# scripts/migrate-from-v1.sh. On "git push pi master": checks the code out in
+# the app folder, updates Python packages when requirements.txt changed,
+# restarts the backend AND the kiosk (V1 only restarted the backend, so the
+# screen kept the old page). Never touches .env or data/ (not in the repo).
+set -euo pipefail
+GIT_DIR="/home/pi/repos/kitchen-dashboard.git"
+DEPLOY_DIR="/home/pi/devel/kitchen-dashboard"
+BRANCH="master"
+ZERO="0000000000000000000000000000000000000000"
+
+while read -r oldrev newrev ref; do
+  [ "$ref" = "refs/heads/$BRANCH" ] || continue
+  [ "$newrev" = "$ZERO" ] && continue                 # branch deleted: nothing to deploy
+  echo "--- deploying $BRANCH ($(git --git-dir="$GIT_DIR" log -1 --format='%h %s' "$newrev"))"
+  git --work-tree="$DEPLOY_DIR" --git-dir="$GIT_DIR" checkout -f "$BRANCH"
+  if [ ! -x "$DEPLOY_DIR/.venv/bin/pip" ]; then
+    python3 -m venv "$DEPLOY_DIR/.venv"
+    "$DEPLOY_DIR/.venv/bin/pip" install --quiet -r "$DEPLOY_DIR/requirements.txt"
+  elif [ "$oldrev" = "$ZERO" ] || ! git --git-dir="$GIT_DIR" cat-file -e "$oldrev" 2>/dev/null \
+       || git --git-dir="$GIT_DIR" diff --name-only "$oldrev" "$newrev" | grep -q '^requirements.txt$'; then
+    echo "--- requirements.txt changed: pip install"
+    "$DEPLOY_DIR/.venv/bin/pip" install --quiet -r "$DEPLOY_DIR/requirements.txt"
+  fi
+  echo "--- restarting kitchen-backend and kitchen-kiosk"
+  sudo -n systemctl restart kitchen-backend
+  sudo -n systemctl restart kitchen-kiosk
+  for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:5000/api/health >/dev/null 2>&1 && break; sleep 1; done
+  curl -fsS http://127.0.0.1:5000/api/health && echo || echo "!!! backend not answering: journalctl -u kitchen-backend -n 50"
+done

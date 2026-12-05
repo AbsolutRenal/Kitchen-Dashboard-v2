@@ -18,6 +18,13 @@ risk; close it with the commit and the test that proves the fix.
 - V2 direction: test P2 on the Pi. Keep the in-page SDK if sound works,
   otherwise librespot/Raspotify + Web API (ADR-002).
 
+### DEPLOY-001 Migration not yet run on the real Pi
+- `scripts/migrate-from-v1.sh` passes on a fake Pi (success, idempotent second
+  run, automatic return to V1 when V2 cannot start). The Wayland kiosk and the
+  hook are only tested for syntax: to confirm on the Pi.
+- Mouse cursor: `unclutter` only works on X11. On Wayland it may stay visible
+  until the first touch; to check on the screen.
+
 ## Closed
 
 ### RISK-003 Background photo missing

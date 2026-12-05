@@ -17,30 +17,48 @@ player can be tried without Spotify.
 Real Spotify on the Mac would need the keys in a local `.env` and a redirect
 URI on port 5050 added in the Spotify dashboard. Not needed: test Spotify on the Pi.
 
-## On the Pi (manual run, V1 stays installed)
+## Replace V1 by V2 on the Pi
 
-The kiosk install, the deploy hook and the V1 → V2 migration come in step 5.
-Until then, to try V2 on the Pi without touching V1:
+V2 goes in the same folder (`/home/pi/devel/kitchen-dashboard`), with the same
+services and the same `git push pi master` workflow. `.env` and `data/`
+(favourites, Spotify login) are kept as they are. V1 is archived first, and
+restored automatically if V2 does not start.
+
+From the Mac, in this repository:
 
 ```bash
-# from the Mac, in this repository
-rsync -a --delete --exclude .venv --exclude data --exclude node_modules --exclude .env \
-  ./ pi@raspberrypi.local:devel/kitchen-dashboard-v2/
-ssh pi@raspberrypi.local
-  sudo systemctl stop kitchen-kiosk kitchen-backend          # frees port 5000
-  cd ~/devel/kitchen-dashboard-v2
-  ln -sf ~/devel/kitchen-dashboard/.env .env                 # reuse the V1 keys (read only)
-  mkdir -p data && cp ~/devel/kitchen-dashboard/data/spotify_tokens.json data/   # V1 Spotify login
-  bash scripts/run.sh --kiosk                                # works over SSH: finds the Pi's screen
-  # when done: Ctrl+C, then  sudo systemctl start kitchen-backend kitchen-kiosk
+# 1. remote to the Pi's bare repository (once)
+git remote add pi pi@raspberrypi.local:repos/kitchen-dashboard.git
+# 2. disable the V1 hook, so the first push does not half-deploy
+ssh pi@raspberrypi.local 'chmod -x ~/repos/kitchen-dashboard.git/hooks/post-receive'
+# 3. push V2 (history differs from V1, hence --force)
+git push --force pi master
+# 4. preview, then run the migration on the Pi
+ssh -t pi@raspberrypi.local 'git --git-dir=repos/kitchen-dashboard.git show master:scripts/migrate-from-v1.sh > /tmp/migrate.sh && bash /tmp/migrate.sh --dry-run'
+ssh -t pi@raspberrypi.local 'bash /tmp/migrate.sh'
 ```
 
-Favourites start empty in this test copy (`data/dashboard.db` is created). To
-see the V1 favourites, copy `~/devel/kitchen-dashboard/data/dashboard.db` too:
-V2 upgrades it in place (two columns added, nothing removed).
+Afterwards, every new version is deployed with `git push pi master`: the hook
+checks the code out, updates Python packages when `requirements.txt` changed,
+and restarts the backend and the kiosk.
 
-Spotify needs Widevine in Chromium: `sudo apt install libwidevinecdm0` if the
-« Kitchen Dashboard » device does not appear in the phone's Spotify app.
+The kiosk (`deploy/kiosk.sh`) waits for the desktop session (Wayland on
+Bookworm, or X11) and starts Chromium on `http://127.0.0.1:5000`. The Pi must
+log in to the desktop automatically (`sudo raspi-config` → System Options →
+Boot / Auto Login → Desktop Autologin).
+
+Going back to V1 by hand: archives are in `/home/pi/backups/`
+(`kitchen-dashboard-v1-<date>.tar.gz` for the code and data,
+`…-system.tar.gz` for the service files, sudoers rule and hook).
+
+Useful commands on the Pi:
+
+| | |
+|---|---|
+| Backend logs | `journalctl -u kitchen-backend -f` |
+| Restart | `sudo systemctl restart kitchen-backend kitchen-kiosk` |
+| Back to the desktop | `sudo systemctl stop kitchen-kiosk` |
+| Spotify device missing | `sudo apt install libwidevinecdm0`, then restart the kiosk |
 
 ## Tests
 
@@ -48,6 +66,8 @@ Spotify needs Widevine in Chromium: `sudo apt install libwidevinecdm0` if the
 python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
 cd tests && npm install && npx playwright install chromium && cd ..
 bash tests/run-tests.sh
+bash tests/deploy/test-migration.sh          # migration on a fake Pi
+bash tests/deploy/test-migration.sh broken   # automatic return to V1
 ```
 
 ## Configuration (.env)

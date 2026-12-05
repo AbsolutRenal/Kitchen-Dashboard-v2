@@ -1,0 +1,16 @@
+[Unit]
+Description=Kitchen Dashboard V2 backend (Flask + waitress, port 5000)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/devel/kitchen-dashboard
+# Same .env as V1; "-" = start anyway if it is missing (recipes still work).
+EnvironmentFile=-/home/pi/devel/kitchen-dashboard/.env
+ExecStart=/home/pi/devel/kitchen-dashboard/.venv/bin/python src/backend/app.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

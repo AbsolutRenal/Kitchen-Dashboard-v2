@@ -25,7 +25,7 @@ Details, Spotify and the Pi: see [INSTALL.md](INSTALL.md).
 | 2. 800×480 mockup | Replaced by the real app, reviewed directly (user's choice) |
 | 3. Foundation: backend, favourites, navigation, keyboard, bubble + mini player, behaviour tests | **Done**, 21 behaviour tests + 15 backend tests |
 | 4. Full Spotify (incl. search), local recipes, AI suggestions, timers | Spotify and local recipes done, to test on the Pi; AI suggestions and timers to do |
-| 5. Kiosk install, fixed deploy hook, V1 → V2 migration script | To do |
+| 5. Kiosk install, fixed deploy hook, V1 → V2 migration script | Done, tested on a fake Pi; to run on the real Pi |
 | 6. Leap Motion | Later |
 
 ## Layout
@@ -34,7 +34,8 @@ Details, Spotify and the Pi: see [INSTALL.md](INSTALL.md).
 src/backend/        Flask app (app.py), SQLite (db.py), recipe search + extraction (recipes_core.py), routes/
 src/frontend/       index.html, css/main.css, js/ (ES modules, no build step), assets/ (fonts, background)
 tests/              backend (pytest), e2e behaviour tests (Playwright, 800×480 touch), fixtures
-scripts/run.sh      dev launcher (Mac and Pi)
+scripts/            run.sh (dev launcher), migrate-from-v1.sh (replace V1 on the Pi)
+deploy/             systemd services, kiosk launcher, sudoers rule, git hook
 docs/               architecture, behaviour rules ↔ tests, decisions (ADR), prototypes
 prototypes/         step-1 prototypes, kept for the Spotify/Widevine check on the Pi
 ISSUES.md           bugs and open risks
