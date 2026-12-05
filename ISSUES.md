@@ -13,12 +13,12 @@ risk; close it with the commit and the test that proves the fix.
   recipe link in the home search opens it and it can be saved (unit test on a
   real saved JDF page + e2e test).
 
-### PHASE2-001 Weather not yet confirmed on the Pi
+### PHASE2-001 Phone QR code and cost line not yet confirmed on the Pi
 - Claude ideas confirmed on the Pi (Dec 5 2026), on the dashboard with a key.
 - First try on the Pi: « unknown city: Montreuil en Pas-de-Calais » (two towns
   share the name; the whole text was sent to the geocoder). Fixed: the
-  department after « en », a comma or in brackets picks the town. To check:
-  the weather block shows Montreuil's weather.
+  department after « en », a comma or in brackets picks the town. Confirmed
+  on the Pi (Dec 5 2026): Montreuil (Pas-de-Calais) weather shows.
 - Still to try: the 📱 QR code opens claude.ai on the phone with the request
   prefilled; the cost line counts the real usage after a request.
 
