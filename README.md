@@ -91,6 +91,14 @@ so it ends in a real recipe with cooking mode and timers.
 
 ![Recipe ideas](docs/screenshots/13-ideas.jpg)
 
+**No API key? Use your Claude subscription.** Without `ANTHROPIC_API_KEY` on
+the Pi, the button reads « 📱 Sur mon téléphone ». It shows a QR code: scanned
+with a phone, it opens Claude (claude.ai) with the request already written, so
+the answer comes from your own Claude plan (Pro, Max…) at no extra cost. With a
+key, the ideas appear directly on the dashboard (API, paid per request).
+
+![Recipe ideas on the phone](docs/screenshots/14-ideas-phone.jpg)
+
 ## Shopping list
 
 On a recipe, « 🛒 Aux courses » adds every ingredient you have not ticked
@@ -181,7 +189,10 @@ flowchart LR
   through the official `anthropic` Python SDK) with the date, the fridge, the
   wishes and the saved recipe titles. A JSON schema (structured outputs) fixes
   the answer's shape, and server-side fallback covers a model decline. The key
-  (`ANTHROPIC_API_KEY`) stays in the Pi's `.env`.
+  (`ANTHROPIC_API_KEY`) stays in the Pi's `.env`. Without a key,
+  `POST /api/ideas/link` builds a short French prompt and returns a
+  `https://claude.ai/new?q=…` link with its QR code (SVG, `qrcode`), to be
+  answered on the phone by the user's Claude subscription.
 - **Weather:** [Open-Meteo](https://open-meteo.com), free and keyless; the
   backend geocodes `KD_WEATHER_CITY` once and caches the forecast 15 minutes.
 - **Shopping list:** a SQLite table on the Pi; the QR code is an SVG made by
@@ -246,9 +257,9 @@ are never overwritten.
 bash tests/run-tests.sh
 ```
 
-This runs 23 backend tests (pytest, on real saved pages from Marmiton, 750g,
+This runs 24 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 31 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 32 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the

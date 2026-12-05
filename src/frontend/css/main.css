@@ -388,3 +388,12 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 .idea .uses { color: var(--sage); }
 .idea .go { width: 100%; margin-top: 6px; color: var(--terra); font-weight: 500; font-size: 12.5px; }
 .btn:disabled { opacity: 0.55; }
+
+/* ideas through the phone (no API key): QR code + the prefilled request */
+.phone-ask { grid-column: 1 / -1; display: flex; gap: 18px; align-items: center; padding: 16px; }
+.phone-ask .qr { width: 250px; height: 250px; flex: none; background: #fff; padding: 6px; border-radius: 10px; }
+.phone-ask .qr svg { width: 100%; height: 100%; }
+.phone-txt { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.phone-txt .t { font-size: 20px; }
+.phone-txt .pitch { font-size: 13.5px; line-height: 1.45; color: #555; }
+.phone-txt .prompt { font-size: 11.5px; line-height: 1.4; color: var(--muted); white-space: pre-line; max-height: 96px; overflow: hidden; }

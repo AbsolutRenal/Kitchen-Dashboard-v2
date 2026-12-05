@@ -89,8 +89,10 @@ a phone on the network), `PORT` (default 5000).
 - **Recipe ideas** use `ANTHROPIC_API_KEY` (already in the V1 `.env` names).
   Create a key in the Claude Console (platform.claude.com → API keys) and add
   it to the Pi's `.env` by hand, then `sudo systemctl restart kitchen-backend`.
-  Without it, the Ideas screen says what is missing. Each request costs a few
-  cents (Claude Opus 5.5, low effort).
+  Each request costs a few cents (Claude Opus 5.5, low effort). The key is
+  optional: without it, the Ideas screen shows a QR code that opens Claude on
+  your phone with the request written, answered by your Claude subscription
+  (Pro, Max…) at no extra cost.
 - **Weather** needs no key: set `KD_WEATHER_CITY` to your town (default Paris),
   or `KD_WEATHER_LAT` / `KD_WEATHER_LON` for exact coordinates.
 - `SPOONACULAR_API_KEY` is kept for compatibility but not used: its recipes

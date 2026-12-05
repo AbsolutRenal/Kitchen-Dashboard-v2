@@ -1,6 +1,8 @@
 // Recipe ideas from Claude (/api/ideas): what is in the fridge, a few wishes,
 // the season and the saved recipes. Tapping an idea runs the normal recipe
 // search, so it ends in a real recipe with cooking mode and timers.
+// Without an Anthropic key on the Pi, the same request becomes a QR code that
+// opens Claude on the phone with it prefilled (the user's own subscription).
 import { $, el } from './util.js';
 import { search } from './recipes.js';
 
@@ -13,6 +15,7 @@ const ERRORS = {
 };
 let wishes = new Set(['De saison']);
 let busy = false;
+let onDashboard = true;   // false: no API key, ideas go through the phone
 
 function renderWishes() {
   $('ideas-wishes').replaceChildren(...WISHES.map((w) => el('button', {
@@ -31,8 +34,25 @@ function card(idea) {
       el('span', { class: 'go', textContent: 'Trouver la recette →' })));
 }
 
+async function askOnPhone() {
+  const r = await fetch('/api/ideas/link', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fridge: $('ideas-q').value, wishes: [...wishes] }),
+  });
+  if (!r.ok) return message('Impossible de préparer la demande, réessaie.');
+  const j = await r.json();
+  const qr = el('div', { class: 'qr' });
+  qr.innerHTML = j.qr_svg;   // SVG made by our own backend
+  $('ideas-list').replaceChildren(el('div', { class: 'card phone-ask' }, qr,
+    el('div', { class: 'phone-txt' },
+      el('span', { class: 't serif', textContent: 'Scanne avec ton téléphone' }),
+      el('span', { class: 'pitch', textContent: 'Claude s’ouvre avec ta demande déjà écrite : il ne reste qu’à l’envoyer. Ton abonnement Claude répond, sans frais en plus.' }),
+      el('span', { class: 'prompt', textContent: j.prompt }))));
+}
+
 async function ask() {
   if (busy) return;
+  if (!onDashboard) return askOnPhone().catch(() => message(ERRORS.offline));
   busy = true;
   $('ideas-go').disabled = true;
   message('✨ Claude cherche des idées…');
@@ -52,9 +72,12 @@ async function ask() {
   }
 }
 
-export function initIdeas() {
+export async function initIdeas() {
   renderWishes();
+  try { onDashboard = (await (await fetch('/api/config')).json()).ideas; } catch { onDashboard = true; }
+  if (!onDashboard) $('ideas-go').textContent = '📱 Sur mon téléphone';
   $('ideas-form').addEventListener('submit', (e) => { e.preventDefault(); ask(); });
   $('ideas-q').addEventListener('keyboard-go', ask);
-  message('Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies, et demande des idées.');
+  message(onDashboard ? 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies, et demande des idées.'
+    : 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies : un QR code ouvrira Claude sur ton téléphone avec la demande prête.');
 }

@@ -18,7 +18,9 @@ risk; close it with the commit and the test that proves the fix.
   both are covered by tests with mocked answers (request shape, mapping,
   errors). To check on the Pi: the weather block shows the right town
   (`KD_WEATHER_CITY` in `.env`), and « Des idées » answers once
-  `ANTHROPIC_API_KEY` is in `.env`.
+  `ANTHROPIC_API_KEY` is in `.env`. Without a key: scanning the QR code with
+  a phone opens claude.ai with the request prefilled (link format
+  `claude.ai/new?q=`, documented by Anthropic but not tried from here).
 
 ## Closed
 

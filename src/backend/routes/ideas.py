@@ -8,7 +8,11 @@ titles of the saved recipes (to suggest in the same spirit without repeating
 them). Each idea carries a search query: the dashboard opens it with the normal
 recipe search, so ideas end in real recipes with cooking mode and timers.
 
-Needs ANTHROPIC_API_KEY in the Pi's .env. KD_DEMO=1 or KD_IDEAS_FAKE=1 serve
+Without a key, POST /api/ideas/link writes the same request as a French
+message and returns a claude.ai link (and its QR code) that opens a new chat
+with it prefilled on the phone: the user's own Claude subscription answers.
+
+Needs ANTHROPIC_API_KEY in the Pi's .env for ideas on the dashboard itself. KD_DEMO=1 or KD_IDEAS_FAKE=1 serve
 fixed ideas (tests, screenshots) without calling the API.
 """
 from __future__ import annotations
@@ -16,6 +20,10 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+from urllib.parse import quote
+
+import qrcode
+import qrcode.image.svg
 
 import anthropic
 from flask import Blueprint, jsonify, request
@@ -113,6 +121,34 @@ def ask_claude(prompt: str) -> dict:
     return json.loads(text)
 
 
+def chat_prompt(fridge: str, wishes: list[str], saved: list[str], today: dt.date) -> str:
+    """The request as a person would type it in Claude: French and short, so the
+    QR code that carries it stays coarse enough to scan from the screen."""
+    lines = [f"Nous sommes le {today.day} {MONTHS[today.month - 1]}. Propose 4 idées de plats faits maison, variés et de saison."]
+    lines.append(f"Frigo : {fridge}." if fridge else "Frigo : rien de précis.")
+    if wishes:
+        lines.append("Envies : " + ", ".join(w.lower() for w in wishes) + ".")
+    if saved:
+        lines.append("J'aime : " + ", ".join(saved) + ".")
+    lines.append("Pour chacune : nom, pourquoi en une phrase, temps, ce qu'elle utilise du frigo.")
+    return "\n".join(lines)
+
+
+@bp.post("/link")
+def link():
+    """No API key needed: a claude.ai link (and QR code) with the request prefilled."""
+    data = request.get_json(silent=True) or {}
+    fridge = str(data.get("fridge") or "").strip()[:160]
+    wishes = [str(w).strip()[:40] for w in (data.get("wishes") or []) if str(w).strip()][:6]
+    with db.connect() as conn:
+        saved = [r["title"][:40] for r in conn.execute("SELECT title FROM favourites ORDER BY saved_at DESC, id DESC LIMIT 4")]
+    prompt = chat_prompt(fridge, wishes, saved, dt.date.today())
+    url = "https://claude.ai/new?q=" + quote(prompt, safe="")
+    img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=2,
+                      error_correction=qrcode.constants.ERROR_CORRECT_L)
+    return jsonify(prompt=prompt, url=url, qr_svg=img.to_string(encoding="unicode"))
+
+
 @bp.post("", strict_slashes=False)
 def ideas():
     data = request.get_json(silent=True) or {}
@@ -123,7 +159,7 @@ def ideas():
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return jsonify(error="no_key"), 503
     with db.connect() as conn:
-        saved = [r["title"] for r in conn.execute("SELECT title FROM favourites ORDER BY saved_at DESC LIMIT 40")]
+        saved = [r["title"] for r in conn.execute("SELECT title FROM favourites ORDER BY saved_at DESC, id DESC LIMIT 40")]
     try:
         result = ask_claude(build_prompt(fridge, wishes, saved, dt.date.today()))
     except anthropic.AuthenticationError:

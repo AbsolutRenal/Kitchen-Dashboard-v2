@@ -113,4 +113,15 @@ await p.waitForSelector('.idea');
 await p.touchscreen.tap(780, 470);    // close the keyboard
 await shot('13-ideas');
 
+// the same without an Anthropic key: a QR code opens Claude on the phone
+await p.route('**/api/config', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), ideas: false } }));
+await p.goto(APP + '?demo=1&phone=1#idees');   // a new document: the config is read again
+await p.waitForSelector('#s-ideas.active');
+await p.waitForFunction(() => /téléphone/.test(document.getElementById('ideas-go').textContent));
+await p.fill('#ideas-q', 'courgettes, feta, œufs');
+await p.tap('#ideas-go');
+await p.waitForSelector('.phone-ask .qr svg');
+await p.touchscreen.tap(780, 470);
+await shot('14-ideas-phone');
+
 await browser.close();

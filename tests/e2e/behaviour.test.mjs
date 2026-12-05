@@ -407,6 +407,23 @@ await test('ideas: fridge + wishes → 4 ideas from Claude (fixed in tests); an 
   assert.equal(await p.textContent('#back'), '← Idées');
 });
 
+await test('ideas without an Anthropic key: a QR code opens Claude on the phone with the request written', async () => {
+  const p = await newPage();
+  await p.route('**/api/config', async (route) => {
+    const j = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...j, ideas: false } });
+  });
+  await p.reload();
+  await p.waitForSelector('.screen.active');
+  await go(p, 'ideas');
+  assert.match(await p.textContent('#ideas-go'), /téléphone/);
+  await p.fill('#ideas-q', 'poireaux');
+  await p.tap('#ideas-go');
+  await p.waitForSelector('.phone-ask .qr svg');
+  assert.match(await p.textContent('.phone-ask .prompt'), /Frigo : poireaux\./);
+  assert.equal(await p.locator('.idea').count(), 0);
+});
+
 await test('cooking mode: one step at a time, duration highlighted with its timer, ingredients of the step; resume from the home', async () => {
   const p = await newPage();
   await openRatatouille(p);

@@ -220,3 +220,19 @@ def test_ideas_refusal_is_an_error_not_a_crash(client, monkeypatch):
     monkeypatch.setattr(ideas.anthropic, "Anthropic", FakeClient)
     r = client.post("/api/ideas", json={})
     assert r.status_code == 502 and r.json["error"] == "no_ideas"
+
+
+def test_ideas_link_prefills_claude_for_the_phone(client):
+    for i in range(20):   # many saved recipes: only the latest 4 go in, the QR stays scannable
+        client.post("/api/favourites", json={"title": f"Recette numéro {i} avec un titre bien trop long pour tenir", "url": f"https://www.750g.com/r{i}.htm"})
+    r = client.post("/api/ideas/link", json={"fridge": "2 courgettes, feta", "wishes": ["Rapide", "De saison"]})
+    assert r.status_code == 200
+    from urllib.parse import unquote
+    assert r.json["url"].startswith("https://claude.ai/new?q=")
+    prompt = unquote(r.json["url"].split("q=", 1)[1])
+    assert prompt == r.json["prompt"]
+    assert "2 courgettes, feta" in prompt and "rapide, de saison" in prompt and "Recette numéro 19" in prompt
+    assert "Recette numéro 15 " not in prompt
+    # scannable from the 800×480 screen: a short URL means a coarse QR code
+    assert len(r.json["url"]) < 900, len(r.json["url"])
+    assert r.json["qr_svg"].startswith("<svg")
