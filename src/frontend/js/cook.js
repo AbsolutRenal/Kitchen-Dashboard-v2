@@ -29,7 +29,10 @@ function renderTimer() {
   const d = findDuration(steps[i]?.text);
   if (!d) {
     // No duration in this step: a quick timer, in case.
-    box.dataset.id = '';
+    // Timers tick every 250 ms: never rebuild buttons that did not change,
+    // or a tap that straddles a rebuild is lost.
+    if (box.dataset.id === 'quick' + i) return;
+    box.dataset.id = 'quick' + i;
     box.replaceChildren(el('span', { class: 'k', textContent: 'Minuteur' }),
       el('div', { class: 'mut small', textContent: 'Pas de durée dans cette étape.' }),
       el('div', { class: 'row-btns' }, ...[5, 10, 20].map((m) => el('button', {
@@ -41,6 +44,8 @@ function renderTimer() {
   const t = stepTimer.has(i) ? timers.list().find((x) => x.id === stepTimer.get(i)) : null;
   if (!t) {
     stepTimer.delete(i);
+    if (box.dataset.id === 'idle' + i) return;
+    box.dataset.id = 'idle' + i;
     const idle = el('div', { class: 'ring' }, el('div', {}, el('div', { class: 'rt', textContent: timers.fmt(d.seconds * 1000) }), el('div', { class: 'rl', textContent: durationLabel(d.seconds) })));
     box.replaceChildren(idle, el('button', {
       type: 'button', class: 'btn terra', id: 'cook-start', textContent: '⏱ Lancer',

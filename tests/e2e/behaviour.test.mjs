@@ -351,6 +351,12 @@ await test('cooking mode: one step at a time, duration highlighted with its time
   for (let i = 0; i < 11 && !(await p.locator('#cook-text em').count()); i++) await p.tap('#cook-next');
   const em = await p.textContent('#cook-text em');
   assert.match(em, /\d+\s*(min|h)/);
+  // another timer is ticking: « Lancer » must stay the same button (no rebuild every 250 ms)
+  await p.evaluate(() => { const b = document.getElementById('cook-start'); b.dataset.mark = '1'; });
+  await p.locator('#cook-timer .btn.terra').waitFor();
+  await p.evaluate(() => import('/js/timers.js').then((t) => t.add('autre', 6000)));
+  await p.waitForTimeout(700);
+  assert.equal(await p.getAttribute('#cook-start', 'data-mark'), '1', 'button rebuilt while timers tick');
   await p.tap('#cook-start');
   assert.ok(await p.locator('#cook-timer .ring').count());
   assert.match(await p.textContent('#tb-label'), /Ratatouille · étape/);
