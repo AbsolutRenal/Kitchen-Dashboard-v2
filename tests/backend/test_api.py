@@ -14,7 +14,7 @@ sys.path.insert(0, str(BACKEND))
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("KD_DATA_DIR", str(tmp_path))
-    for var in ("SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET", "KD_DEMO"):
+    for var in ("SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET", "KD_DEMO", "ANTHROPIC_API_KEY", "KD_IDEAS_FAKE", "KD_WEATHER_FAKE"):
         monkeypatch.delenv(var, raising=False)
     import config
     importlib.reload(config)
@@ -74,7 +74,7 @@ def test_v1_database_is_upgraded_in_place(tmp_path, monkeypatch):
 def test_spotify_status_without_keys(client):
     assert client.get("/api/spotify/status").json == {"configured": False, "logged_in": False}
     assert client.get("/api/spotify/token").status_code == 401
-    assert client.get("/api/config").json == {"spotify": False, "demo": False}
+    assert client.get("/api/config").json == {"spotify": False, "demo": False, "ideas": False}
 
 
 def test_spotify_token_is_read_from_v1_token_file(client, tmp_path):
@@ -105,3 +105,118 @@ def test_frontend_is_served_without_cache(client):
 def test_recipe_routes_validate_input(client):
     assert client.get("/api/recipes/search").status_code == 400
     assert client.get("/api/recipes/extract?url=file:///etc/passwd").status_code == 400
+
+
+# ---------------------------------------------------------------- phase 2
+
+def test_shopping_add_dedupe_tick_clear_and_qr(client):
+    r = client.post("/api/shopping", json={"items": ["500 g de tomates", "1 oignon"], "recipe": "Ratatouille"})
+    assert r.status_code == 201 and r.json["added"] == 2
+    r = client.post("/api/shopping", json={"items": ["1 oignon", "pain"], "recipe": "Ratatouille"})
+    assert r.json["added"] == 1                                   # « 1 oignon » already to buy
+    items = client.get("/api/shopping").json
+    assert [i["text"] for i in items] == ["500 g de tomates", "1 oignon", "pain"]
+    first = items[0]["id"]
+    items = client.patch(f"/api/shopping/{first}", json={"done": True}).json
+    assert items[-1]["id"] == first and items[-1]["done"] is True  # ticked go last
+    text = client.get("/api/shopping/text").get_data(as_text=True)
+    assert "Ratatouille\n- 1 oignon\n- pain" in text and "tomates" not in text
+    qr = client.get("/api/shopping/qr.svg")
+    assert qr.status_code == 200 and qr.mimetype == "image/svg+xml" and b"<svg" in qr.data
+    assert [i["text"] for i in client.delete("/api/shopping?done=1").json] == ["1 oignon", "pain"]
+    assert client.delete("/api/shopping").json == []
+    assert client.post("/api/shopping", json={"items": []}).status_code == 400
+
+
+def test_weather_fake_and_unavailable(client, monkeypatch):
+    monkeypatch.setenv("KD_WEATHER_FAKE", "1")
+    w = client.get("/api/weather").json
+    assert {"city", "now", "today", "hours"} <= w.keys() and isinstance(w["now"]["code"], int)
+    monkeypatch.delenv("KD_WEATHER_FAKE")
+    import requests
+    from routes import weather
+    weather._cache.clear()
+    def boom(*a, **k):
+        raise requests.ConnectionError("offline")
+    monkeypatch.setattr(weather.requests, "get", boom)
+    r = client.get("/api/weather")
+    assert r.status_code == 503 and r.json["error"] == "weather_unavailable"
+
+
+def test_weather_maps_open_meteo_answer(client, monkeypatch):
+    from routes import weather
+    weather._cache.clear()
+    monkeypatch.setenv("KD_WEATHER_LAT", "48.85")
+    monkeypatch.setenv("KD_WEATHER_LON", "2.35")
+    monkeypatch.setenv("KD_WEATHER_CITY", "Paris")
+    seen = {}
+
+    class Resp:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"current": {"temperature_2m": 6.2, "weather_code": 61, "is_day": 1},
+                    "daily": {"temperature_2m_max": [8.0], "temperature_2m_min": [2.5],
+                              "precipitation_probability_max": [80], "weather_code": [61]},
+                    "hourly": {"time": ["2026-12-05T12:00", "2026-12-05T13:00"],
+                               "temperature_2m": [6.0, 7.0], "weather_code": [61, 3]}}
+
+    def fake_get(url, params, timeout):
+        seen.update(params)
+        return Resp()
+    monkeypatch.setattr(weather.requests, "get", fake_get)
+    w = client.get("/api/weather").json
+    assert seen["latitude"] == 48.85 and seen["timezone"] == "auto"
+    assert w["now"] == {"temp": 6.2, "code": 61, "is_day": 1}
+    assert w["today"]["rain"] == 80 and w["hours"][1] == {"time": "13:00", "temp": 7.0, "code": 3}
+
+
+def test_ideas_without_key_says_so(client, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("KD_IDEAS_FAKE", raising=False)
+    assert client.get("/api/config").json["ideas"] is False
+    r = client.post("/api/ideas", json={"fridge": "courgettes"})
+    assert r.status_code == 503 and r.json["error"] == "no_key"
+
+
+def test_ideas_call_claude_with_season_fridge_and_saved_recipes(client, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.delenv("KD_IDEAS_FAKE", raising=False)
+    client.post("/api/favourites", json={"title": "Tarte aux poireaux", "url": "https://www.750g.com/t.htm"})
+    from routes import ideas
+    calls = {}
+
+    class Block:
+        type = "text"
+        text = json.dumps({"ideas": [{"title": f"Idée {i}", "pitch": "p", "minutes": 20, "query": "q", "uses": []} for i in range(5)]})
+
+    class Messages:
+        def create(self, **kw):
+            calls.update(kw)
+            return type("R", (), {"stop_reason": "end_turn", "content": [Block()]})()
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            self.beta = type("B", (), {"messages": Messages()})()
+    monkeypatch.setattr(ideas.anthropic, "Anthropic", FakeClient)
+    r = client.post("/api/ideas", json={"fridge": "2 courgettes, feta", "wishes": ["Rapide"]})
+    assert r.status_code == 200 and len(r.json["ideas"]) == 4      # capped at 4
+    prompt = calls["messages"][0]["content"]
+    assert "2 courgettes, feta" in prompt and "Rapide" in prompt and "Tarte aux poireaux" in prompt
+    assert calls["model"] == "claude-opus-5-5" and calls["fallbacks"] == "default"
+    assert calls["output_config"]["format"]["type"] == "json_schema"
+
+
+def test_ideas_refusal_is_an_error_not_a_crash(client, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    from routes import ideas
+
+    class Messages:
+        def create(self, **kw):
+            return type("R", (), {"stop_reason": "refusal", "content": []})()
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            self.beta = type("B", (), {"messages": Messages()})()
+    monkeypatch.setattr(ideas.anthropic, "Anthropic", FakeClient)
+    r = client.post("/api/ideas", json={})
+    assert r.status_code == 502 and r.json["error"] == "no_ideas"

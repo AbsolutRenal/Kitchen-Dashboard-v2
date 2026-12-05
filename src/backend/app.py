@@ -15,7 +15,7 @@ from flask import Flask, jsonify, send_from_directory  # noqa: E402
 
 import config  # noqa: E402
 import db  # noqa: E402
-from routes import favourites, recipes, spotify  # noqa: E402
+from routes import favourites, ideas, recipes, shopping, spotify, weather  # noqa: E402
 
 VERSION = "2.0.0-dev"
 
@@ -25,7 +25,7 @@ def create_app() -> Flask:
     db.init_db()
     app = Flask(__name__, static_folder=None)
     app.json.ensure_ascii = False
-    for bp in (favourites.bp, recipes.bp, spotify.bp):
+    for bp in (favourites.bp, recipes.bp, spotify.bp, weather.bp, shopping.bp, ideas.bp):
         app.register_blueprint(bp)
 
     @app.get("/api/health")
@@ -38,6 +38,7 @@ def create_app() -> Flask:
         return jsonify(
             spotify=bool(os.environ.get("SPOTIFY_CLIENT_ID")),
             demo=os.environ.get("KD_DEMO") == "1",
+            ideas=ideas.available(),
         )
 
     @app.get("/", defaults={"path": ""})

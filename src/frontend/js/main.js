@@ -10,6 +10,9 @@ import { initPlayer } from './player.js';
 import { initMusic, playerError } from './music.js';
 import { initDragScroll } from './dragscroll.js';
 import { initClearable } from './clearable.js';
+import { initWeather } from './weather.js';
+import { initShopping } from './shopping.js';
+import { initIdeas } from './ideas.js';
 
 initClock();
 initDragScroll();
@@ -18,6 +21,9 @@ initClearable();
 initTimers();
 initRecipes();
 initCook();
+initWeather();
+initShopping();
+initIdeas();
 nav.onChange(() => closeKeyboard());   // changing screen closes the keyboard
 await initPlayer({ onError: playerError });
 initMusic();

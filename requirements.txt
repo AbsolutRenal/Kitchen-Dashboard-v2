@@ -5,3 +5,5 @@ waitress>=3.0,<4
 recipe-scrapers==15.14.0
 beautifulsoup4>=4.12
 lxml>=5
+anthropic>=2.17,<3
+qrcode>=8,<9

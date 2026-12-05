@@ -17,6 +17,13 @@ CREATE TABLE IF NOT EXISTS favourites (
     emoji      TEXT,
     saved_at   DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS shopping (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    text       TEXT NOT NULL,
+    recipe     TEXT,
+    done       INTEGER NOT NULL DEFAULT 0,
+    added_at   DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 # V2 additions, applied once each with ALTER TABLE (V1 databases keep their rows).

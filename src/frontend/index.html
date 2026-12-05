@@ -19,8 +19,13 @@
     <div class="home-left">
       <div class="clock" id="clock">--:--</div>
       <div class="date serif" id="date"></div>
+      <div class="weather" id="weather" hidden></div>
       <p class="hello serif"><span id="hello">Bonjour,</span><br><i>que cuisine-t-on ?</i></p>
-      <button class="ghost-link" type="button" data-go="timers" id="home-timers-link">⏱ Minuteurs</button>
+      <nav class="home-links">
+        <button class="ghost-link" type="button" data-go="ideas" id="home-ideas-link">✨ Idées</button>
+        <button class="ghost-link" type="button" data-go="shopping" id="home-shop-link">🛒 Courses</button>
+        <button class="ghost-link" type="button" data-go="timers" id="home-timers-link">⏱ Minuteurs</button>
+      </nav>
     </div>
     <div class="home-right">
       <form class="search-pill" id="home-search" autocomplete="off">
@@ -107,6 +112,43 @@
       <div class="chips col" id="fav-tags"></div>
     </div>
     <div class="grid4 scroll" id="fav-grid"></div>
+  </section>
+
+  <!-- ============================================================ shopping list -->
+  <section class="screen" id="s-shopping" data-screen="shopping">
+    <div class="side">
+      <span class="k">Liste de courses</span>
+      <div class="big serif" id="shop-count">Liste vide</div>
+      <div class="card qr-card">
+        <img id="shop-qr" alt="QR code de la liste de courses" hidden>
+        <div class="mut small" id="shop-qr-empty">Le QR code apparaîtra ici.</div>
+        <div class="mut small">Scanne avec l’appareil photo du téléphone pour emporter la liste.</div>
+      </div>
+      <button class="btn ghost" type="button" id="shop-clear" hidden>Retirer les cochés</button>
+    </div>
+    <div class="shop-main">
+      <form class="search-pill" id="shop-add" autocomplete="off">
+        <input id="shop-q" type="text" inputmode="none" data-kb placeholder="Ajouter un article…" aria-label="Ajouter un article">
+        <button class="btn" type="submit">Ajouter</button>
+      </form>
+      <div class="shop-list scroll" id="shop-list"></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ ideas (Claude) -->
+  <section class="screen" id="s-ideas" data-screen="ideas">
+    <div class="side">
+      <span class="k">Idées de recettes</span>
+      <div class="big serif">Qu’est-ce qu’on mange ?</div>
+      <div class="chips" id="ideas-wishes"></div>
+    </div>
+    <div class="ideas-main">
+      <form class="search-pill" id="ideas-form" autocomplete="off">
+        <input id="ideas-q" type="text" inputmode="none" data-kb placeholder="Dans mon frigo : courgettes, feta…" aria-label="Ce qu’il y a dans le frigo">
+        <button class="btn" type="submit" id="ideas-go">✨ Des idées</button>
+      </form>
+      <div class="ideas-list scroll" id="ideas-list"></div>
+    </div>
   </section>
 
   <!-- ============================================================ timers -->

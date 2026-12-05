@@ -43,6 +43,7 @@ await p.locator('#rec-servings [data-serv="1"]').tap();
 await p.locator('#rec-card .ing').nth(0).tap();
 await p.locator('#rec-card .ing').nth(1).tap();
 await shot('04-recipe');
+await p.tap('#rec-shop');            // unticked ingredients → shopping list
 
 // cooking mode on the first step with a duration, its timer started 4 min ago
 await p.tap('#rec-cook');
@@ -93,5 +94,23 @@ await shot('11-music-playlist');
 await p.tap('#music-back');
 await p.waitForSelector('#music-list .row');
 await shot('10-music');
+
+// shopping list (ingredients of the ratatouille + one typed item), then ideas
+await p.tap('#back');
+await p.tap('#home-shop-link');
+await p.waitForSelector('#shop-list .shop-row');
+await p.fill('#shop-q', 'pain de campagne');
+await p.tap('#shop-add .btn');
+await p.locator('#shop-list .shop-row .ing').nth(1).tap();
+await p.waitForSelector('#shop-list .shop-row.on');
+await p.waitForFunction(() => { const i = document.getElementById('shop-qr'); return !i.hidden && i.complete && i.naturalWidth > 0; });
+await shot('12-shopping');
+await p.tap('#back');
+await p.tap('#home-ideas-link');
+await p.fill('#ideas-q', 'courgettes, feta, œufs');
+await p.tap('#ideas-go');
+await p.waitForSelector('.idea');
+await p.touchscreen.tap(780, 470);    // close the keyboard
+await shot('13-ideas');
 
 await browser.close();

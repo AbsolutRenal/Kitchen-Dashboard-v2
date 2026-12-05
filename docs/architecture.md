@@ -11,10 +11,13 @@ needs a server on the Internet.
 |---|---|
 | `app.py` | `create_app()`, serves the front end with `Cache-Control: no-cache` (a deploy is always picked up, cf. BUG-001), `/api/health`, `/api/config` |
 | `config.py` | Paths (`data/`, `.env` at the repo root, same as V1); reads `.env` without overriding the environment |
-| `db.py` | V1 `favourites` table, upgraded in place (`recipe_json`, `total_time`) |
+| `db.py` | V1 `favourites` table, upgraded in place (`recipe_json`, `total_time`); `shopping` table |
 | `recipes_core.py` | Search on Marmiton / 750g search pages, schema.org extraction with recipe-scrapers, reader fallback (ADR-001) |
 | `routes/favourites.py` | `GET/POST /api/favourites[/]`, `GET/DELETE /api/favourites/<id>` |
 | `routes/recipes.py` | `GET /api/recipes/search?q=`, `GET /api/recipes/extract?url=` |
+| `routes/weather.py` | `GET /api/weather`: Open-Meteo forecast for `KD_WEATHER_CITY`, cached 15 min |
+| `routes/shopping.py` | `GET/POST/DELETE /api/shopping`, `PATCH/DELETE /api/shopping/<id>`, `qr.svg`, `text` |
+| `routes/ideas.py` | `POST /api/ideas`: Claude (`claude-opus-5-5`, structured output) with date, fridge, wishes, saved titles |
 | `routes/spotify.py` | `login`, `callback`, `token`, `status`; same scopes and token file as V1 |
 
 ## Front end (`src/frontend/js`)
@@ -30,6 +33,9 @@ needs a server on the Internet.
 | `player.js` | Music state hub; Spotify back end (Web Playback SDK device + Web API commands, polling `/me/player`) or demo back end |
 | `music.js` | Music screen, shared controls (home block, strip), library and Spotify search by kind |
 | `clearable.js` | Round ✕ inside search fields, shown while they hold text |
+| `weather.js` | Home weather block |
+| `shopping.js` | Shopping list, « Aux courses » from a recipe, QR code |
+| `ideas.js` | Ideas screen (Claude), an idea runs the recipe search |
 | `dragscroll.js` | Drag to scroll when the touch screen reaches Chromium as a mouse |
 | `main.js` | Boot order |
 

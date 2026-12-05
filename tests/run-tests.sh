@@ -26,7 +26,8 @@ export KD_SEARCH_SOURCES='[
 ]'
 export KD_DATA_DIR="$(mktemp -d)"          # never the real data/
 export PORT
-unset SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET KD_DEMO
+unset SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET KD_DEMO ANTHROPIC_API_KEY
+export KD_WEATHER_FAKE=1 KD_IDEAS_FAKE=1   # fixed weather and ideas: no network, no API key
 
 "$PY" "$ROOT/src/backend/app.py" >/tmp/kd-test-app.log 2>&1 &
 APP_PID=$!

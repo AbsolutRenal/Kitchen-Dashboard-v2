@@ -13,6 +13,13 @@ risk; close it with the commit and the test that proves the fix.
   recipe link in the home search opens it and it can be saved (unit test on a
   real saved JDF page + e2e test).
 
+### PHASE2-001 Weather and Claude ideas not yet tried for real
+- Open-Meteo and the Anthropic API are not reachable from the build machine:
+  both are covered by tests with mocked answers (request shape, mapping,
+  errors). To check on the Pi: the weather block shows the right town
+  (`KD_WEATHER_CITY` in `.env`), and « Des idées » answers once
+  `ANTHROPIC_API_KEY` is in `.env`.
+
 ## Closed
 
 ### SPOTIFY-001 New music features not yet tried with the real Spotify account

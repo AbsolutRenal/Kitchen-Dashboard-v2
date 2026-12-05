@@ -18,8 +18,10 @@ mode (`bash scripts/screenshots.sh`), at the screen's real size.
 
 ## The home board
 
-The home screen is a board of blocks rather than a menu. The clock, the date
-and a greeting ("Bonjour" or "Bonsoir" depending on the time) sit on the left.
+The home screen is a board of blocks rather than a menu. The clock, the date,
+**the weather** (now, today's low and high, rain when it is likely) and a
+greeting ("Bonjour" or "Bonsoir" depending on the time) sit on the left, with
+shortcuts to the ideas, the shopping list and the timers.
 The right-hand side has the recipe search, a block that brings you back to
 your recipe, the music player and the next timer. There is no tab bar: you tap
 a block to open its screen, and every screen has a « ← » button that says
@@ -78,6 +80,28 @@ it needs a bit longer. Timers survive a page reload.
 |---|---|
 | ![Timers](docs/screenshots/07-timers.jpg) | ![Alarm](docs/screenshots/08-alarm.jpg) |
 
+## Recipe ideas, by Claude
+
+Not sure what to cook? Say what is in the fridge (or nothing), pick a few
+wishes (quick, in season, vegetarian, comforting, light, for guests) and ask.
+Claude suggests four varied dishes that fit the season, the fridge and the
+taste shown by your saved recipes, each with a short reason, a time and what
+it uses from the fridge. Tapping an idea searches for it on the recipe sites,
+so it ends in a real recipe with cooking mode and timers.
+
+![Recipe ideas](docs/screenshots/13-ideas.jpg)
+
+## Shopping list
+
+On a recipe, « 🛒 Aux courses » adds every ingredient you have not ticked
+(ticked means "already at home"), at the chosen number of servings. You can
+also type items. The list is grouped by recipe. Ticked items go to « Dans le
+panier » and can be cleared. To take the list with you, **scan the QR code
+with the phone's camera**: it holds the list itself as text, so it works with
+no app, no account and no network.
+
+![Shopping list](docs/screenshots/12-shopping.jpg)
+
 ## My recipes (« Mon carnet »)
 
 Saved recipes are stored on the Pi, with their full text, so they open
@@ -109,8 +133,8 @@ On the other screens, the music shrinks to a small strip at the bottom left.
 
 ## Coming next
 
-The weather, a shopping list you send to your phone with a QR code, and recipe
-ideas from AI. Later, maybe, hands-free control with a Leap Motion.
+Hands-free control with a Leap Motion (next step in cooking mode with a wave),
+and maybe a second theme in the neo-brutalist style.
 
 ---
 
@@ -123,7 +147,7 @@ flowchart LR
   subgraph Pi["Raspberry Pi 4 (800×480 touch screen)"]
     K["Chromium kiosk<br/>(kitchen-kiosk service)"] -->|http://127.0.0.1:5000| F
     subgraph F["Flask + waitress (kitchen-backend service)"]
-      API["/api/recipes · /api/favourites · /api/spotify"]
+      API["/api/recipes · /api/favourites · /api/shopping<br/>/api/ideas · /api/weather · /api/spotify"]
       DB[("SQLite<br/>data/dashboard.db")]
       API --- DB
     end
@@ -131,6 +155,8 @@ flowchart LR
   API -->|search pages + recipe pages| Sites["Marmiton, 750g,<br/>any recipe link"]
   K -->|Web API + Web Playback SDK| Spotify["Spotify"]
   API -->|OAuth tokens| Spotify
+  API -->|recipe ideas| Claude["Claude API<br/>(Anthropic)"]
+  API -->|forecast| Meteo["Open-Meteo"]
 ```
 
 - **Front end:** a single page in plain HTML, CSS and JavaScript, using native
@@ -151,6 +177,15 @@ flowchart LR
   ([ADR-002](docs/decisions/ADR-002-spotify-audio.md)). The code follows the
   February 2026 Web API changes: the generic `/me/library` endpoint and
   playlist `items`.
+- **Recipe ideas:** the backend calls Claude (`claude-opus-5-5`, low effort,
+  through the official `anthropic` Python SDK) with the date, the fridge, the
+  wishes and the saved recipe titles. A JSON schema (structured outputs) fixes
+  the answer's shape, and server-side fallback covers a model decline. The key
+  (`ANTHROPIC_API_KEY`) stays in the Pi's `.env`.
+- **Weather:** [Open-Meteo](https://open-meteo.com), free and keyless; the
+  backend geocodes `KD_WEATHER_CITY` once and caches the forecast 15 minutes.
+- **Shopping list:** a SQLite table on the Pi; the QR code is an SVG made by
+  the backend (`qrcode`) holding the list as plain text.
 - **Timers, cooking progress, last recipe:** kept in the browser's
   `localStorage`, so they survive a reload. The alarm sound uses Web Audio,
   and the screen stays on through the Wake Lock API.
@@ -166,6 +201,9 @@ flowchart LR
 | `timers.js` | Several timers, ringing, the alarm card |
 | `player.js` | Music state; Spotify back end or demo back end |
 | `music.js` | Music screen, shared controls, library, search, ♥, live volume |
+| `weather.js` | Weather block on the home (WMO codes → French label and icon) |
+| `shopping.js` | Shopping list screen, « Aux courses » from a recipe, QR code |
+| `ideas.js` | Ideas screen: fridge, wishes, Claude's ideas → recipe search |
 | `keyboard.js` | On-screen AZERTY keyboard |
 | `clearable.js` | Round ✕ in search fields |
 | `dragscroll.js` | Drag to scroll when the touch screen reaches Chromium as a mouse |
@@ -193,8 +231,8 @@ bash scripts/run.sh --demo     # Mac or Pi: the app plus an 800×480 window, fak
 ```
 
 On the Mac the app uses port 5050, because AirPlay owns 5000. Installing on the
-Pi, Spotify keys and the V1 → V2 migration are described in
-[INSTALL.md](INSTALL.md).
+Pi, the keys in `.env` (Spotify, Anthropic, the weather town) and the V1 → V2
+migration are described in [INSTALL.md](INSTALL.md).
 
 **Deploying** is a push. From the Mac, `git push pi master` sends the code to
 the Pi. A post-receive hook there checks it out, installs the dependencies
@@ -208,12 +246,14 @@ are never overwritten.
 bash tests/run-tests.sh
 ```
 
-This runs 17 backend tests (pytest, on real saved pages from Marmiton, 750g,
-CuisineAZ and Journal des Femmes) and 28 behaviour tests in real Chromium at
+This runs 23 backend tests (pytest, on real saved pages from Marmiton, 750g,
+CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
+with Claude and Open-Meteo mocked) and 31 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
-keyboard, search, recipes, cooking mode, timers, music, scrolling and layout.
-They run against a fake recipe site and the demo music, so they need neither
-the Internet nor Spotify.
+keyboard, search, recipes, cooking mode, timers, music, weather, shopping
+list, ideas, scrolling and layout. They run against a fake recipe site, the
+demo music and fixed weather and ideas, so they need neither the Internet,
+Spotify nor an Anthropic key.
 [docs/behaviour-rules.md](docs/behaviour-rules.md) maps each behaviour rule
 to its test.
 

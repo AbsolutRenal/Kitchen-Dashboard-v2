@@ -8,6 +8,7 @@ import * as keyboard from './keyboard.js';
 import * as timers from './timers.js';
 import { findDuration, durationLabel, servingsOf, scaleLine } from './recipe-text.js';
 import { startCooking } from './cook.js';
+import { addToShopping } from './shopping.js';
 
 const LAST = 'kd-last';      // last recipe opened: { recipe, favId, step } (home « Reprendre »)
 let current = null;          // recipe on screen
@@ -114,7 +115,7 @@ function renderResults() {
     })));
 }
 
-async function search(query) {
+export async function search(query) {
   const q = query.trim();
   if (!q) return;
   keyboard.close();
@@ -159,7 +160,9 @@ function renderIngredients() {
   const factor = servings && baseServings ? servings / baseServings : 1;
   const col = $('rec-ings');
   if (!col) return;
-  col.replaceChildren(el('span', { class: 'k', textContent: 'Ingrédients' }),
+  col.replaceChildren(el('div', { class: 'ings-head' },
+      el('span', { class: 'k', textContent: 'Ingrédients' }),
+      el('button', { type: 'button', class: 'chip', id: 'rec-shop', textContent: '🛒 Aux courses', 'aria-label': 'Ajouter les ingrédients non cochés à la liste de courses', onclick: shopIngredients })),
     ...current.ingredient_groups.flatMap((g, gi) => [
       g.title ? el('div', { class: 'group', textContent: g.title }) : null,
       ...g.items.map((line, i) => {
@@ -171,6 +174,20 @@ function renderIngredients() {
       }),
     ]).filter(Boolean));
   $('rec-serv-label').textContent = `${servings} personne${servings > 1 ? 's' : ''}`;
+}
+
+// Unticked ingredients (ticked = already at home), at the chosen servings.
+async function shopIngredients() {
+  const factor = servings && baseServings ? servings / baseServings : 1;
+  const lines = current.ingredient_groups.flatMap((g, gi) => g.items
+    .filter((_, i) => !ticked.has(gi + ':' + i)).map((line) => scaleLine(line, factor)));
+  if (!lines.length) return toast('Tout est coché : rien à acheter');
+  try {
+    const n = await addToShopping(lines, current.title);
+    toast(n ? `${n} ingrédient${n > 1 ? 's' : ''} ajouté${n > 1 ? 's' : ''} aux courses` : 'Déjà dans la liste de courses');
+  } catch {
+    toast('Liste de courses indisponible');
+  }
 }
 
 export function showRecipe(r, favId = null) {

@@ -3,7 +3,7 @@
 // goes back to. No tab bar (zen design in blocks).
 import { $ } from './util.js';
 
-const NAMES = { home: 'Accueil', results: 'Résultats', recipe: 'Recette', cook: 'Recette', carnet: 'Carnet', timers: 'Minuteurs', music: 'Musique' };
+const NAMES = { home: 'Accueil', results: 'Résultats', recipe: 'Recette', cook: 'Recette', carnet: 'Carnet', timers: 'Minuteurs', music: 'Musique', shopping: 'Courses', ideas: 'Idées' };
 // Screens with room for the compact player strip at the bottom left.
 const STRIP = new Set(['results', 'recipe', 'cook', 'carnet']);
 const stack = ['home'];
@@ -54,7 +54,7 @@ export function initNav() {
     if (b) go(b.dataset.go);
   });
   // Spotify login comes back to /#musique.
-  const fromHash = { '#musique': 'music', '#minuteurs': 'timers', '#carnet': 'carnet' }[location.hash];
+  const fromHash = { '#musique': 'music', '#minuteurs': 'timers', '#carnet': 'carnet', '#courses': 'shopping', '#idees': 'ideas' }[location.hash];
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   if (fromHash) stack.push(fromHash);
   render();

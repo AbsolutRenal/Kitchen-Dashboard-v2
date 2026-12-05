@@ -31,10 +31,11 @@ const box = (p, sel) => p.locator(sel).boundingBox();
 // clean favourites
 for (const f of await (await fetch(APP + 'api/favourites')).json())
   await fetch(APP + 'api/favourites/' + f.id, { method: 'DELETE' });
+await fetch(APP + 'api/shopping', { method: 'DELETE' });
 
 const screen = (p) => p.evaluate(() => document.querySelector('.screen.active')?.dataset.screen);
 const go = async (p, where) => {
-  const sel = { music: '#pb-art', carnet: '#resume .btn.ghost', timers: '#timer-block' }[where];
+  const sel = { music: '#pb-art', carnet: '#resume .btn.ghost', timers: '#timer-block', shopping: '#home-shop-link', ideas: '#home-ideas-link' }[where];
   await p.tap(sel);
   await p.waitForSelector(`#s-${where}.active`);
 };
@@ -51,7 +52,7 @@ await test('home in blocks: clock, search, carnet/resume, player, timer; no tab 
 
 await test('every screen fits 800×480; touch targets ≥ 44 px', async () => {
   const p = await newPage();
-  for (const where of ['music', 'carnet', 'timers', 'home']) {
+  for (const where of ['music', 'carnet', 'timers', 'shopping', 'ideas', 'home']) {
     if (where !== 'home') await go(p, where);
     const fits = await p.evaluate(() => document.documentElement.scrollWidth <= 800 && document.documentElement.scrollHeight <= 480
       && [...document.querySelectorAll('.screen.active *')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || (r.right <= 801 && r.left >= -1); }));
@@ -338,6 +339,72 @@ await test('recipe sheet: servings scale the quantities, ingredients tick, a ste
   assert.match(await chip.textContent(), /⏱ \d+ (min|h)/);
   await chip.tap();
   assert.match(await p.textContent('#tb-label'), /Ratatouille/, 'timer named after the recipe');
+});
+
+// ------------------------------------------------------------ phase 2
+await test('home shows the weather (fixed forecast in tests)', async () => {
+  const p = await newPage();
+  await p.waitForSelector('#weather:not([hidden])');
+  assert.match(await p.textContent('#weather'), /\d+°.*Éclaircies.*Paris/);
+});
+
+await test('shopping list: unticked ingredients from a recipe, QR code, tick, type an item, remove', async () => {
+  const p = await newPage();
+  await openRatatouille(p);
+  const total = await p.locator('#rec-card .ing').count();
+  await p.locator('#rec-card .ing').first().tap();            // already at home
+  await p.tap('#rec-shop');
+  await p.waitForFunction(() => /ajouté/.test(document.getElementById('toast').textContent));
+  await p.tap('#home-btn');
+  assert.match(await p.textContent('#home-shop-link'), new RegExp('Courses · ' + (total - 1)));
+  await go(p, 'shopping');
+  assert.equal(await p.locator('#shop-list .shop-row').count(), total - 1);
+  assert.match(await p.textContent('#shop-list .k'), /Ratatouille/);
+  await p.waitForFunction(() => { const i = document.getElementById('shop-qr'); return !i.hidden && i.complete && i.naturalWidth > 0; });
+  // tick one: it goes to « Dans le panier », the QR changes
+  const qr1 = await p.getAttribute('#shop-qr', 'src');
+  await p.locator('#shop-list .shop-row .ing').first().tap();
+  await p.waitForSelector('#shop-list .shop-row.on');
+  assert.notEqual(await p.getAttribute('#shop-qr', 'src'), qr1);
+  assert.ok(await p.isVisible('#shop-clear'));
+  // typed item, in « Divers »
+  await p.fill('#shop-q', 'pain');
+  await p.tap('#shop-add .btn');
+  await p.waitForFunction(() => [...document.querySelectorAll('#shop-list .shop-row')].some((r) => r.textContent.includes('pain')));
+  assert.equal(await p.inputValue('#shop-q'), '');
+  // remove it, then clear the ticked ones
+  await p.locator('#shop-list .shop-row', { hasText: 'pain' }).locator('.ctl').tap();
+  await p.waitForFunction(() => ![...document.querySelectorAll('#shop-list .shop-row')].some((r) => r.textContent.includes('pain')));
+  await p.tap('#shop-clear');
+  await p.waitForFunction((n) => document.querySelectorAll('#shop-list .shop-row').length === n, total - 2);
+  // the same recipe again adds nothing new
+  await p.tap('#back');
+  await openRatatouille(p);
+  await p.locator('#rec-card .ing').first().tap();
+  await p.tap('#rec-shop');
+  await p.waitForFunction(() => /ajouté|Déjà/.test(document.getElementById('toast').textContent));
+  assert.match(await p.textContent('#toast'), /^1 ingrédient ajouté/);   // only the one ticked off the list earlier
+  await fetch(APP + 'api/shopping', { method: 'DELETE' });
+});
+
+await test('ideas: fridge + wishes → 4 ideas from Claude (fixed in tests); an idea opens the recipe search', async () => {
+  const p = await newPage();
+  await go(p, 'ideas');
+  assert.equal(await p.getAttribute('#ideas-wishes [aria-pressed=true]', 'aria-pressed'), 'true');   // « De saison » on by default
+  await p.locator('#ideas-wishes .chip', { hasText: 'Rapide' }).tap();
+  assert.equal(await p.locator('#ideas-wishes [aria-pressed=true]').count(), 2);
+  await p.fill('#ideas-q', 'courgettes, feta');
+  const req = p.waitForRequest((r) => r.url().endsWith('/api/ideas'));
+  await p.tap('#ideas-go');
+  const body = JSON.parse((await req).postData());
+  assert.equal(body.fridge, 'courgettes, feta');
+  assert.deepEqual(body.wishes.sort(), ['De saison', 'Rapide']);
+  await p.waitForSelector('.idea');
+  assert.equal(await p.locator('.idea').count(), 4);
+  await p.locator('.idea').first().tap();
+  await p.waitForSelector('#s-results.active');
+  assert.equal(await p.textContent('#results-title'), '« gratin courgettes feta »');
+  assert.equal(await p.textContent('#back'), '← Idées');
 });
 
 await test('cooking mode: one step at a time, duration highlighted with its timer, ingredients of the step; resume from the home', async () => {
