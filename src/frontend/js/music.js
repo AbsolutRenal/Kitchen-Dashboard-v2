@@ -202,7 +202,7 @@ const refresh = () => (views.length ? showDetail() : showList());
 let likeUri = null, liked = false;
 function paintLike() {
   const b = $('now-like');
-  b.hidden = !likeUri || player.missingScopes.includes('user-library-modify');
+  b.hidden = !likeUri;
   b.classList.toggle('on', liked);
   b.setAttribute('aria-pressed', String(liked));
   b.setAttribute('aria-label', liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés');
@@ -218,6 +218,11 @@ async function refreshLike(s) {
 }
 async function toggleLike() {
   if (!likeUri) return;
+  if (player.missingScopes.includes('user-library-modify')) {   // login older than the ♥
+    toast('Spotify demande une nouvelle autorisation pour les titres likés');
+    if (location.hostname === '127.0.0.1') setTimeout(() => { location.href = '/api/spotify/login'; }, 1200);
+    return;
+  }
   const uri = likeUri, on = !liked;
   liked = on; paintLike();                       // instant feedback, undone on failure
   try {
