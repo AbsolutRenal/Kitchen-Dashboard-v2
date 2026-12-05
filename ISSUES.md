@@ -19,8 +19,13 @@ risk; close it with the commit and the test that proves the fix.
   otherwise librespot/Raspotify + Web API (ADR-002).
 
 ### DEPLOY-001 Migration not yet run on the real Pi
-- `scripts/migrate-from-v1.sh` passes on a fake Pi (success, idempotent second
-  run, automatic return to V1 when V2 cannot start). The Wayland kiosk and the
+- `scripts/migrate-from-v1.sh` passes on a fake Pi laid out like the real one
+  (V1 is a plain git clone in `~/devel/Kitchen-dashboard`, no services, no
+  deploy repository, started at login): success, idempotent second run,
+  automatic return to V1 when V2 cannot start.
+- How V1 starts at login on the real Pi is not confirmed: the script turns off
+  any autostart/labwc/wayfire/crontab entry naming the folder. If V1 still
+  starts after the reboot, it comes from somewhere else (to find). The Wayland kiosk and the
   hook are only tested for syntax: to confirm on the Pi.
 - Mouse cursor: `unclutter` only works on X11. On Wayland it may stay visible
   until the first touch; to check on the screen.

@@ -20,24 +20,31 @@ URI on port 5050 added in the Spotify dashboard. Not needed: test Spotify on the
 ## Replace V1 by V2 on the Pi
 
 The Pi user is `cook` (not `pi` as the V1 doc said); the scripts use the
-user that runs them and its home folder. V2 goes in the same folder
-(`~/devel/kitchen-dashboard`), with the same
-services and the same `git push pi master` workflow. `.env` and `data/`
-(favourites, Spotify login) are kept as they are. V1 is archived first, and
-restored automatically if V2 does not start.
+user that runs them and its home folder. V2 goes in the same folder as V1
+(`~/devel/Kitchen-dashboard`, found by itself), and is then deployed with
+`git push pi master`. `.env` and `data/` (favourites, Spotify login) are kept
+as they are. V1 is archived first (code, data and its `.git`), and restored
+automatically if V2 does not start.
+
+The migration also stops V1 if it is running, and turns off how V1 started
+at login (desktop autostart, labwc, wayfire, crontab), with a backup, so the
+two never fight for port 5000.
 
 From the Mac, in this repository:
 
 ```bash
-# 1. remote to the Pi's bare repository (once)
-git remote add pi cook@raspberrypi.local:repos/kitchen-dashboard.git
-# 2. disable the V1 hook, so the first push does not half-deploy
-ssh cook@raspberrypi.local 'chmod -x ~/repos/kitchen-dashboard.git/hooks/post-receive'
-# 3. push V2 (history differs from V1, hence --force)
+# 1. remote to the Pi's deploy repository (once)
+git remote add pi cook@raspberrypi.local:repos/kitchen-dashboard.git 2>/dev/null \
+  || git remote set-url pi cook@raspberrypi.local:repos/kitchen-dashboard.git
+# 2. create that repository on the Pi (once; V1 had none)
+ssh cook@raspberrypi.local 'mkdir -p ~/repos && git init --bare -b master ~/repos/kitchen-dashboard.git'
+# 3. send V2 to it
 git push --force pi master
-# 4. preview, then run the migration on the Pi
+# 4. preview (changes nothing), then run the migration on the Pi
 ssh -t cook@raspberrypi.local 'git --git-dir=repos/kitchen-dashboard.git show master:scripts/migrate-from-v1.sh > /tmp/migrate.sh && bash /tmp/migrate.sh --dry-run'
 ssh -t cook@raspberrypi.local 'bash /tmp/migrate.sh'
+# 5. reboot once: the backend and the kiosk must come back by themselves
+ssh cook@raspberrypi.local 'sudo reboot'
 ```
 
 Afterwards, every new version is deployed with `git push pi master`: the hook
@@ -51,7 +58,8 @@ Boot / Auto Login → Desktop Autologin).
 
 Going back to V1 by hand: archives are in `~/backups/`
 (`kitchen-dashboard-v1-<date>.tar.gz` for the code and data,
-`…-system.tar.gz` for the service files, sudoers rule and hook).
+`…-system.tar.gz` for the service files, sudoers rule and hook if V1 had
+any, `…-autostart.tar.gz` for V1's start at login).
 
 Useful commands on the Pi:
 
