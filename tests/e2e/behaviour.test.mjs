@@ -77,6 +77,7 @@ await test('BUG-001: tapping the bubble never changes tab (30 taps, edges includ
 
 await test('BUG-001: bubble and Musique tab are separate hit targets', async () => {
   const p = await newPage();
+  await p.locator('#bubble').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));   // appear transition done
   const b = await box(p, '#bubble');
   const hit = await p.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.id, { x: b.x + 2, y: b.y + b.height / 2 });
   assert.equal(hit, 'bubble');
