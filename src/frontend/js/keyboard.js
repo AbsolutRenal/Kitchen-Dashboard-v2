@@ -145,7 +145,7 @@ function wireKeys() {
  *  position is measured without the container's current (maybe animating)
  *  transform, so reopening quickly after a close still lifts it correctly. */
 function lift() {
-  const container = target.closest('#screens, .page');
+  const container = target.closest('#screens');
   if (lifted && lifted !== container) unlift();
   if (!container) return;
   const shift = new DOMMatrixReadOnly(getComputedStyle(container).transform).m42;

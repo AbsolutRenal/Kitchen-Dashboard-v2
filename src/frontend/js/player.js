@@ -1,9 +1,9 @@
-// Music state hub. One state object feeds the Music screen, the bubble and the
-// mini player. Two back ends:
+// Music state hub. One state object feeds the music screen, the home player
+// block and the compact strip. Two back ends:
 //  - Spotify: the Web Playback SDK makes this page the « Kitchen Dashboard »
 //    device (needs Widevine); every command goes through the Web API, so the
 //    same controls also drive the phone or a Raspotify device (ADR-002 plan B).
-//  - Demo: fake tracks, to see and test the bubble without Spotify (rule C16).
+//  - Demo: fake tracks, to see and test the player without Spotify (rule C16).
 const listeners = new Set();
 let state = { known: false, isPlaying: false, title: '', artist: '', art: '', position: 0, duration: 0, contextUri: null, trackUri: null, shuffle: false, at: Date.now() };
 let backend = null;

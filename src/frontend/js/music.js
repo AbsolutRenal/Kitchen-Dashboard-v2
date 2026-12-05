@@ -1,4 +1,5 @@
-// Music tab (spec 5.5) and the shared play controls (Music tab + mini player).
+// Music screen (spec 5.5) and the shared play controls (music screen, home
+// player block, compact strip on the other screens).
 //
 // The list below the player shows one kind of thing at a time, picked with
 // the chips: Playlists, Albums, Artistes, Titres. Empty search field: the
@@ -36,16 +37,18 @@ async function cached(key, fn) {
 function renderState(s) {
   for (const p of document.querySelectorAll('.play-path')) p.setAttribute('d', s.isPlaying ? PAUSE : PLAY);
   const pct = s.duration ? (100 * s.position) / s.duration : 0;
-  for (const prefix of ['now', 'mini']) {
-    $(prefix + '-art').style.backgroundImage = s.art ? `url("${s.art}")` : '';
-    $(prefix + '-progress').style.width = pct + '%';
-    $(prefix + '-cur').textContent = fmtTime(s.position);
-    $(prefix + '-tot').textContent = fmtTime(s.duration);
-  }
+  const art = s.art ? `url("${s.art}")` : '';
+  for (const id of ['now-art', 'pb-art', 'strip-art']) $(id).style.backgroundImage = art;
+  $('now-progress').style.width = pct + '%';
+  $('now-cur').textContent = fmtTime(s.position);
+  $('now-tot').textContent = fmtTime(s.duration);
   $('now-title').textContent = s.known ? s.title : 'Rien en cours';
-  $('now-artist').textContent = s.known ? s.artist : 'Choisis une playlist ci-dessous';
-  $('mini-title').textContent = s.title;
-  $('mini-artist').textContent = s.artist;
+  $('now-artist').textContent = s.known ? s.artist : 'Choisis une playlist ou un album ci-dessous';
+  $('pb-title').textContent = s.known ? s.title : 'Musique';
+  $('pb-artist').textContent = s.known ? s.artist : (player.status === 'connected' || player.status === 'demo' ? 'Choisir une playlist' : 'Spotify');
+  $('strip-title').textContent = s.title;
+  $('strip-artist').textContent = s.artist;
+  $('strip').hidden = !(s.known && nav.hasStrip());
   $('now-shuffle').classList.toggle('on', !!s.shuffle);
   $('now-shuffle').setAttribute('aria-pressed', String(!!s.shuffle));
   for (const row of document.querySelectorAll('#music-list .row')) {
@@ -70,7 +73,7 @@ function row(item, onTap, { num } = {}) {
   return r;
 }
 
-const section = (text) => el('div', { class: 'label in-list', textContent: text });
+const section = (text) => el('div', { class: 'k', textContent: text });
 
 function showMessage(...content) {
   $('music-list').replaceChildren(el('div', { class: 'connect' }, ...content));
@@ -195,7 +198,7 @@ const refresh = () => (views.length ? showDetail() : showList());
 
 // ------------------------------------------------------------------ init
 export function initMusic() {
-  // Same buttons in the Music tab and in the mini player (no shuffle in the mini player).
+  // Same buttons on the music screen, the home player block and the strip (shuffle: music screen only).
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-action]');
     if (!b) return;
@@ -217,11 +220,14 @@ export function initMusic() {
   $('detail-play').addEventListener('click', () => playAll(false));
   $('detail-shuffle').addEventListener('click', () => playAll(true));
   player.subscribe(renderState);
-  nav.onChange(({ tab }) => { if (tab === 'music') refresh(); });
+  nav.onChange((screen) => {
+    if (screen === 'music') refresh();
+    renderState(player.getState());   // strip shown or not
+  });
 }
 
 export function playerError(e) {
-  if (e.message === 'not_logged_in') { cache.clear(); if (nav.currentTab() === 'music') refresh(); return; }
+  if (e.message === 'not_logged_in') { cache.clear(); if (nav.current() === 'music') refresh(); return; }
   if (/no active device|NO_ACTIVE_DEVICE|Player command failed/i.test(e.message)) {
     toast('Aucun appareil Spotify actif : ouvre Spotify sur un appareil, puis relance');
   } else {

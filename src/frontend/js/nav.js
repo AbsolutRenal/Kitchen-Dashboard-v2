@@ -1,45 +1,59 @@
-// Navigation model (spec 5.9): 3 flat tabs, pushed pages with an explicit
-// « ← Retour », and overlays (keyboard, mini player) that never change screen.
+// Navigation: one screen at a time. The home is the root; every other screen
+// is pushed on a stack and has « ← » at the top left, labelled with where it
+// goes back to. No tab bar (zen design in blocks).
 import { $ } from './util.js';
 
-const TABS = ['home', 'recipes', 'music'];
-const state = { tab: 'home', stack: [] };
+const NAMES = { home: 'Accueil', results: 'Résultats', recipe: 'Recette', cook: 'Recette', carnet: 'Carnet', timers: 'Minuteurs', music: 'Musique' };
+// Screens with room for the compact player strip at the bottom left.
+const STRIP = new Set(['results', 'recipe', 'cook', 'carnet']);
+const stack = ['home'];
 const listeners = new Set();
 
-export const currentTab = () => state.tab;
-export const currentPage = () => state.stack.at(-1) || null;
+export const current = () => stack.at(-1);
 export const onChange = (fn) => listeners.add(fn);
+export const hasStrip = () => STRIP.has(current());
 
 function render() {
-  for (const s of document.querySelectorAll('.screen')) s.classList.toggle('active', s.dataset.screen === state.tab);
-  for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-selected', String(b.dataset.tab === state.tab));
-  for (const p of document.querySelectorAll('.page')) p.classList.toggle('active', p.id === currentPage());
-  sessionStorage.setItem('kd-tab', state.tab);
-  listeners.forEach((fn) => fn({ ...state }));
+  const s = current();
+  for (const el of document.querySelectorAll('.screen')) el.classList.toggle('active', el.dataset.screen === s);
+  const back = $('back');
+  back.hidden = s === 'home';
+  back.textContent = s === 'cook' ? '✕ Quitter' : '← ' + NAMES[stack.at(-2) || 'home'];
+  document.body.dataset.screen = s;
+  listeners.forEach((fn) => fn(s));
 }
 
-export function showTab(tab) {
-  if (!TABS.includes(tab)) return;
-  state.tab = tab;
-  state.stack.length = 0;
+/** Opens a screen. Going to a screen already in the stack goes back to it. */
+export function go(screen) {
+  if (screen === 'home') stack.length = 1;
+  else {
+    const i = stack.indexOf(screen);
+    if (i >= 0) stack.length = i + 1;
+    else stack.push(screen);
+  }
   render();
 }
 
-export function push(pageId) {
-  if (currentPage() !== pageId) state.stack.push(pageId);
-  render();
+/** Replaces the current screen (recipe → cooking mode keeps one « back »). */
+export function replace(screen) {
+  if (stack.length > 1) stack.pop();
+  go(screen);
 }
 
 export function back() {
-  state.stack.pop();
+  if (stack.length > 1) stack.pop();
   render();
 }
 
 export function initNav() {
-  for (const b of document.querySelectorAll('.tab')) b.addEventListener('click', () => showTab(b.dataset.tab));
-  for (const b of document.querySelectorAll('[data-back]')) b.addEventListener('click', back);
-  const fromHash = { '#musique': 'music', '#recettes': 'recipes', '#accueil': 'home' }[location.hash];
-  if (location.hash) history.replaceState(null, '', location.pathname);
-  state.tab = fromHash || sessionStorage.getItem('kd-tab') || 'home';
+  $('back').addEventListener('click', back);
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-go]');
+    if (b) go(b.dataset.go);
+  });
+  // Spotify login comes back to /#musique.
+  const fromHash = { '#musique': 'music', '#minuteurs': 'timers', '#carnet': 'carnet' }[location.hash];
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  if (fromHash) stack.push(fromHash);
   render();
 }

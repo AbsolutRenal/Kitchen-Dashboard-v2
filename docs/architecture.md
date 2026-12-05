@@ -21,16 +21,20 @@ needs a server on the Internet.
 
 | Module | Role |
 |---|---|
-| `nav.js` | 3 tabs + stack of pushed pages; `onChange` listeners |
-| `keyboard.js` | AZERTY keyboard, accents on long press, lifts the field's container above the keyboard |
-| `recipes.js` | Search, results, recipe view, save, favourites with accent-insensitive filter |
+| `nav.js` | Home + stack of pushed screens, « ← » labelled with where it goes back; compact player strip on recipe screens |
+| `keyboard.js` | AZERTY keyboard, accents on long press, lifts the screen above the keyboard |
+| `recipes.js` | Search, results, recipe sheet (servings, ingredients to tick, timers on steps), save, carnet, home « Reprendre » block |
+| `recipe-text.js` | Pure text helpers: durations in steps, quantity scaling, ingredient names |
+| `cook.js` | Cooking mode: one step at a time, step timer, ingredients of the step, screen kept on (Wake Lock) |
+| `timers.js` | Several timers in localStorage, ring (Web Audio) + card on top until « Arrêter » |
 | `player.js` | Music state hub; Spotify back end (Web Playback SDK device + Web API commands, polling `/me/player`) or demo back end |
-| `bubble.js` | Bubble + mini player: open in place, close on outside tap / 10 s idle |
-| `music.js` | Music tab, shared controls, Spotify search (10 results max per type) |
+| `music.js` | Music screen, shared controls (home block, strip), library and Spotify search by kind |
+| `dragscroll.js` | Drag to scroll when the touch screen reaches Chromium as a mouse |
 | `main.js` | Boot order |
 
-Layers, bottom to top: background, tab screen, tab bar + bubble (z 200),
-mini player (210), pushed pages (300), keyboard (1000).
+Layers, bottom to top: screens, « ← » (z 50) and player strip (40), timer
+alarm (900), keyboard (1000), toast (1100). Design: zen, in blocks (see
+`docs/design.md`).
 
 ## Notable choices
 
@@ -38,5 +42,6 @@ mini player (210), pushed pages (300), keyboard (1000).
   the Pi, the phone, or a Raspotify device (ADR-002 plan B works unchanged).
 - The dashboard does not grab playback when it starts (V1 transferred
   playback on load, which paused the phone after every restart).
-- The bubble is a `<button>` of its own; no code path from it reaches `nav`.
+- No tab bar and no bubble since the zen redesign: the player is a block on
+  the home and a strip elsewhere, always a separate button from navigation.
 - Fields use `inputmode="none"`: no system keyboard, native caret kept.

@@ -23,8 +23,8 @@ Details, Spotify and the Pi: see [INSTALL.md](INSTALL.md).
 |---|---|
 | 1. Risk prototypes | Recipes: validated by the user on the Mac. Spotify sound on the Pi: to test |
 | 2. 800×480 mockup | Replaced by the real app, reviewed directly (user's choice) |
-| 3. Foundation: backend, favourites, navigation, keyboard, bubble + mini player, behaviour tests | **Done**, 27 behaviour tests + 17 backend tests |
-| 4. Full Spotify (search by kind, my playlists / albums / artists / liked tracks, track lists, play in order or shuffled), local recipes, AI suggestions, timers | Spotify and local recipes done, to test on the Pi; AI suggestions and timers to do |
+| 3. Foundation: backend, favourites, navigation, keyboard, behaviour tests | **Done**; zen redesign in blocks (Dec 2026), 24 behaviour tests + 17 backend tests |
+| 4. Full Spotify, local recipes, cooking mode, timers, weather, shopping list, AI suggestions | Spotify, recipes, cooking mode and timers done; weather, shopping list and AI suggestions next |
 | 5. Kiosk install, fixed deploy hook, V1 → V2 migration script | Done, tested on a fake Pi; to run on the real Pi |
 | 6. Leap Motion | Later |
 
@@ -32,7 +32,7 @@ Details, Spotify and the Pi: see [INSTALL.md](INSTALL.md).
 
 ```
 src/backend/        Flask app (app.py), SQLite (db.py), recipe search + extraction (recipes_core.py), routes/
-src/frontend/       index.html, css/main.css, js/ (ES modules, no build step), assets/ (fonts, background)
+src/frontend/       index.html, css/main.css, js/ (ES modules, no build step), assets/ (fonts: Inter, Caladea)
 tests/              backend (pytest), e2e behaviour tests (Playwright, 800×480 touch), fixtures
 scripts/            run.sh (dev launcher), migrate-from-v1.sh (replace V1 on the Pi)
 deploy/             systemd services, kiosk launcher, sudoers rule, git hook

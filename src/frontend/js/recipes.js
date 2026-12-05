@@ -1,30 +1,89 @@
-// Recipes: search (Marmiton + 750g on the Pi), recipe shown as clean text,
-// favourites tab with live filter (ADR-001, spec 5.2 / 5.4).
-import { $, el, thumb, toast, fmtMinutes, api } from './util.js';
+// Recipes: search (Marmiton, 750g on the Pi) or a pasted recipe link, results,
+// recipe sheet (servings, ingredients to tick, timers on steps), carnet
+// (saved recipes) and the « Reprendre » block of the home (ADR-001).
+import { $, el, toast, fmtMinutes, api } from './util.js';
 import * as nav from './nav.js';
 import * as keyboard from './keyboard.js';
+import * as timers from './timers.js';
+import { findDuration, durationLabel, servingsOf, scaleLine } from './recipe-text.js';
+import { startCooking } from './cook.js';
 
+const LAST = 'kd-last';      // last recipe opened: { recipe, favId, step } (home « Reprendre »)
 let current = null;          // recipe on screen
+let currentFavId = null;
+let servings = null, baseServings = null;
+let ticked = new Set();      // ingredient lines ticked (index « g:i »)
 let favourites = [];
-let saveTimer;
+let results = [];
+let sourceFilter = null;
+let tagFilter = null;
 
-// ---------------------------------------------------------------- cards
-function card({ title, image, source, time, tag, emoji }, onTap) {
-  const meta = [fmtMinutes(time), source].filter(Boolean).join(' · ');
-  const b = el('button', { type: 'button', class: 'card' },
-    thumb(image, emoji || '🍽️'),
+const norm = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const EMOJI = ['🍲', '🥘', '🍝', '🥗', '🍰', '🥧', '🍳', '🥞'];
+const emojiFor = (title) => EMOJI[[...(title || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % EMOJI.length];
+
+/** Round picture of a dish; an emoji on a plate when there is no photo. */
+export function plate(image, title, cls = 'plate') {
+  const p = el('div', { class: cls });
+  const emoji = () => { p.replaceChildren(); p.textContent = emojiFor(title); };
+  if (image) {
+    const img = el('img', { src: image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+    img.addEventListener('error', emoji);
+    p.append(img);
+  } else emoji();
+  return p;
+}
+
+// ---------------------------------------------------------------- last recipe (home)
+export function getLast() {
+  try { return JSON.parse(localStorage.getItem(LAST)); } catch { return null; }
+}
+export function setLast(patch) {
+  const last = { ...(getLast() || {}), ...patch };
+  localStorage.setItem(LAST, JSON.stringify(last));
+  renderResume();
+}
+
+export function renderResume() {
+  const last = getLast();
+  const box = $('resume');
+  const n = favourites.length;
+  const carnetBtn = el('button', { type: 'button', class: 'btn ghost', textContent: `Mes recettes · ${n}`, onclick: () => openCarnet() });
+  if (!last?.recipe) {
+    box.replaceChildren(
+      el('div', { class: 'plate', textContent: '🍲' }),
+      el('div', { class: 'txt' },
+        el('span', { class: 'k', textContent: 'Mon carnet' }),
+        el('h3', { textContent: n ? `${n} recette${n > 1 ? 's' : ''} gardée${n > 1 ? 's' : ''}` : 'Aucune recette gardée' }),
+        el('div', { class: 'meta', textContent: 'Cherche une recette ci-dessus, ou colle son lien.' }),
+        el('div', { class: 'row-btns' }, carnetBtn)));
+    return;
+  }
+  const r = last.recipe;
+  const total = (r.sections || []).reduce((a, s) => a + s.steps.length, 0);
+  const label = last.step != null && total ? `Reprendre · étape ${last.step + 1} sur ${total}` : 'Dernière recette';
+  box.replaceChildren(
+    plate(r.image, r.title),
     el('div', { class: 'txt' },
-      el('div', { class: 't', textContent: title }),
-      el('div', { class: 'meta', textContent: meta }),
-      tag ? el('span', { class: 'tag', textContent: tag }) : null));
-  b.addEventListener('click', onTap);
-  return b;
+      el('span', { class: 'k', textContent: label }),
+      el('h3', { class: 't', textContent: r.title }),
+      el('div', { class: 'meta', textContent: [fmtMinutes(r.total_time), r.yields, r.source].filter(Boolean).join(' · ') }),
+      el('div', { class: 'row-btns' },
+        el('button', {
+          type: 'button', class: 'btn', textContent: 'Continuer',
+          onclick: () => {
+            showRecipe(r, last.favId);
+            nav.go('recipe');
+            if (last.step != null && r.mode === 'recipe') startCooking(r, last.step);
+          },
+        }),
+        carnetBtn)));
 }
 
 // ---------------------------------------------------------------- search
 /** A recipe link typed or pasted in the search field (« https:// » optional),
- *  for sites we do not search, such as Journal des Femmes (its robots.txt
- *  forbids automated searches, its recipe pages are fine). */
+ *  for sites we do not search, such as Journal des Femmes or CuisineAZ (their
+ *  robots.txt forbids automated searches, their recipe pages are fine). */
 export function recipeLink(text) {
   const t = text.trim();
   if (/\s/.test(t)) return null;
@@ -33,130 +92,198 @@ export function recipeLink(text) {
   return (m[1] || 'https://').toLowerCase() + m[2].toLowerCase() + (m[3] || '') + m[4];
 }
 
+function resultCard(x) {
+  const b = el('button', { type: 'button', class: 'card rcard' },
+    plate(x.image, x.title),
+    el('div', { class: 'txt' },
+      el('div', { class: 't', textContent: x.title }),
+      el('div', { class: 'meta', textContent: [x.source, fmtMinutes(x.total_time)].filter(Boolean).join(' · ') })));
+  b.addEventListener('click', () => openRecipe({ url: x.url, title: x.title, image: x.image }));
+  return b;
+}
+
+function renderResults() {
+  const shown = results.filter((x) => !sourceFilter || x.source === sourceFilter);
+  $('results-grid').replaceChildren(...shown.map(resultCard));
+  const sources = [...new Set(results.map((x) => x.source))];
+  $('results-chips').replaceChildren(...(sources.length > 1 ? [null, ...sources] : []).map((s) =>
+    el('button', {
+      type: 'button', class: 'chip' + (s === sourceFilter ? ' on' : ''), textContent: s || 'Toutes',
+      onclick: () => { sourceFilter = s; renderResults(); },
+    })));
+}
+
 async function search(query) {
   const q = query.trim();
   if (!q) return;
   keyboard.close();
+  $('home-q').value = '';
   const link = recipeLink(q);
   if (link) return openRecipe({ url: link, title: '' });
   $('results-title').textContent = `« ${q} »`;
   $('results-grid').replaceChildren();
-  $('results-status').hidden = false;
+  $('results-chips').replaceChildren();
   $('results-status').textContent = 'Recherche sur Marmiton et 750g…';
-  nav.push('page-results');
+  results = []; sourceFilter = null;
+  nav.go('results');
   try {
     const r = await api('/api/recipes/search?q=' + encodeURIComponent(q));
-    $('results-grid').replaceChildren(...r.results.map((x) =>
-      card(x, () => openRecipe({ url: x.url, title: x.title }))));
+    results = r.results;
+    renderResults();
     const down = Object.keys(r.errors || {});
-    const n = r.results.length;
+    const n = results.length;
     $('results-status').textContent =
-      (n ? `${n} recette${n > 1 ? 's' : ''}` : 'Aucune recette trouvée') +
+      (n ? `${n} recette${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''}` : 'Aucune recette trouvée') +
       (down.length ? ' · ' + down.join(', ') + ' indisponible' + (down.length > 1 ? 's' : '') : '');
   } catch (err) {
     $('results-status').textContent = 'Recherche impossible : ' + err.message;
   }
 }
 
-// ---------------------------------------------------------------- recipe view
-function renderRecipe(r) {
-  current = r;
-  $('recipe-title').textContent = r.title;
-  $('recipe-status').hidden = true;
-  let body;
-  if (r.mode === 'recipe') {
-    const chips = [
-      r.total_time && '⏱ ' + fmtMinutes(r.total_time),
-      r.prep_time && 'Préparation ' + fmtMinutes(r.prep_time),
-      r.cook_time && 'Cuisson ' + fmtMinutes(r.cook_time),
-      r.yields && '👥 ' + r.yields,
-    ].filter(Boolean);
-    body = el('div', { class: 'recipe' },
-      el('div', { class: 'left scroll' },
-        r.image ? thumb(r.image, '🍽️', 'hero-img') : null,
-        el('div', { class: 'chips' }, ...chips.map((t) => el('span', { class: 'chip', textContent: t }))),
-        ...r.ingredient_groups.flatMap((g) => [
-          el('h3', { textContent: g.title || 'Ingrédients' }),
-          el('ul', { class: 'ing' }, ...g.items.map((i) => el('li', { textContent: i }))),
-        ]),
-        el('div', { class: 'source', textContent: 'Source : ' + r.source })),
-      el('div', { class: 'right scroll' },
-        ...r.sections.flatMap((s, i) => [
-          el('h3', { textContent: s.title || (r.sections.length > 1 ? `Partie ${i + 1}` : 'Préparation') }),
-          el('ol', { class: 'steps' }, ...s.steps.map((t) => el('li', {}, el('span', { textContent: t })))),
-        ])));
-  } else {
-    body = el('div', { class: 'reader scroll' },
-      el('p', { class: 'banner', textContent: 'Pas de fiche recette sur ce site : texte de la page en mode lecture.' }),
-      ...r.blocks.map((b) => (b.type === 'heading'
-        ? el('h2', { textContent: b.text })
-        : el('p', { textContent: (b.type === 'li' ? '• ' : '') + b.text }))));
+// ---------------------------------------------------------------- recipe sheet
+function stepRow(text, n) {
+  const d = findDuration(text);
+  const row = el('div', { class: 'step' }, el('span', { class: 'n', textContent: String(n) }), el('span', { textContent: text }));
+  if (d) {
+    row.lastChild.append(' ', el('button', {
+      type: 'button', class: 'chip timer', textContent: '⏱ ' + durationLabel(d.seconds),
+      onclick: () => { timers.add(current?.title || 'Minuteur', d.seconds); toast(`Minuteur lancé : ${durationLabel(d.seconds)}`); },
+    }));
   }
-  $('recipe-body').replaceChildren(body);
+  return row;
 }
 
-async function openRecipe({ url, title, favId }) {
+function renderIngredients() {
+  const factor = servings && baseServings ? servings / baseServings : 1;
+  const col = $('rec-ings');
+  if (!col) return;
+  col.replaceChildren(el('span', { class: 'k', textContent: 'Ingrédients' }),
+    ...current.ingredient_groups.flatMap((g, gi) => [
+      g.title ? el('div', { class: 'group', textContent: g.title }) : null,
+      ...g.items.map((line, i) => {
+        const key = gi + ':' + i;
+        const b = el('button', { type: 'button', class: 'ing' + (ticked.has(key) ? ' on' : '') },
+          el('span', { class: 'cb' }), el('span', { textContent: scaleLine(line, factor) }));
+        b.addEventListener('click', () => { ticked.has(key) ? ticked.delete(key) : ticked.add(key); b.classList.toggle('on'); });
+        return b;
+      }),
+    ]).filter(Boolean));
+  $('rec-serv-label').textContent = `${servings} personne${servings > 1 ? 's' : ''}`;
+}
+
+export function showRecipe(r, favId = null) {
+  current = r;
+  currentFavId = favId ?? favourites.find((f) => f.url === r.url)?.id ?? null;
+  ticked = new Set();
+  baseServings = servingsOf(r.yields);
+  servings = baseServings;
+  $('rec-plate').replaceWith(Object.assign(plate(r.image, r.title, 'plate big-plate'), { id: 'rec-plate' }));
+  $('rec-title').textContent = r.title;
+  $('rec-meta').textContent = [r.source,
+    r.prep_time && 'Prépa ' + fmtMinutes(r.prep_time),
+    r.cook_time && 'Cuisson ' + fmtMinutes(r.cook_time),
+    !r.prep_time && !r.cook_time && fmtMinutes(r.total_time)].filter(Boolean).join(' · ');
+  $('rec-servings').hidden = !(r.mode === 'recipe' && baseServings);
+  $('rec-cook').hidden = r.mode !== 'recipe';
+  setSaved(!!currentFavId);
+  const card = $('rec-card');
+  if (r.mode === 'recipe') {
+    card.className = 'card rec-card';
+    let n = 0;
+    card.replaceChildren(
+      el('div', { class: 'scroll', id: 'rec-ings' }),
+      el('div', { class: 'scroll' },
+        ...r.sections.flatMap((s) => [
+          el('span', { class: 'k', textContent: s.title || 'Préparation' }),
+          ...s.steps.map((t) => stepRow(t, ++n)),
+        ])));
+    renderIngredients();
+  } else {
+    card.className = 'card rec-card reader scroll';
+    card.replaceChildren(el('div', { class: 'reader-text' },
+      el('span', { class: 'banner', textContent: 'Page sans fiche recette · lecture simple, sans pub' }),
+      ...r.blocks.map((b) => (b.type === 'heading'
+        ? el('h2', { textContent: b.text })
+        : el('p', { textContent: (b.type === 'li' ? '• ' : '') + b.text })))));
+  }
+  card.scrollTop = 0;
+  setLast({ recipe: r, favId: currentFavId, step: getLast()?.recipe?.url === r.url ? getLast().step : null });
+}
+
+async function openRecipe({ url, title, image, favId }) {
   current = null;
-  $('recipe-title').textContent = title || '';
-  $('recipe-body').replaceChildren();
-  $('recipe-status').hidden = false;
-  $('recipe-status').textContent = 'Chargement de la recette…';
-  setSaveLabel(favId ? '★ Sauvegardée' : '★ Sauvegarder');
-  nav.push('page-recipe');
+  $('rec-title').textContent = title || '';
+  $('rec-meta').textContent = '';
+  $('rec-plate').replaceWith(Object.assign(plate(image, title, 'plate big-plate'), { id: 'rec-plate' }));
+  $('rec-servings').hidden = true;
+  $('rec-card').className = 'card rec-card reader';
+  $('rec-card').replaceChildren(el('div', { class: 'status', textContent: 'Chargement de la recette…' }));
+  nav.go('recipe');
   try {
     if (favId) {                       // saved recipe: read from the database, works offline
       const f = await api('/api/favourites/' + favId);
-      if (f.recipe) { renderRecipe(f.recipe); return; }
+      if (f.recipe) return showRecipe(f.recipe, favId);
     }
-    renderRecipe(await api('/api/recipes/extract?url=' + encodeURIComponent(url)));
+    showRecipe(await api('/api/recipes/extract?url=' + encodeURIComponent(url)), favId);
   } catch (err) {
-    $('recipe-status').textContent = 'Impossible de lire cette recette : ' + err.message;
+    $('rec-card').replaceChildren(el('div', { class: 'status', textContent: 'Impossible de lire cette recette : ' + err.message }));
   }
 }
 
-function setSaveLabel(text) {
-  clearTimeout(saveTimer);
-  $('recipe-save').textContent = text;
+function setSaved(on) {
+  $('rec-save').textContent = on ? '♥ Gardée' : '♡ Garder';
+  $('rec-save').classList.toggle('on', on);
 }
 
 async function save() {
-  if (!current) return;
+  if (!current || currentFavId) return;
   const r = current;
   try {
     const res = await api('/api/favourites', {
       method: 'POST',
       body: JSON.stringify({ title: r.title, url: r.url, thumbnail: r.image, source: r.source, recipe: r }),
     });
-    setSaveLabel(res.duplicate ? '★ Déjà sauvegardée' : '★ Sauvegardé !');
+    currentFavId = res.id ?? true;
+    setSaved(true);
+    toast(res.duplicate ? 'Déjà dans ton carnet' : 'Gardée dans ton carnet');
+    setLast({ favId: res.id ?? null });
+    loadFavourites();
   } catch (err) {
-    setSaveLabel('★ Sauvegarder');
     toast('Sauvegarde impossible : ' + err.message);
-    return;
   }
-  saveTimer = setTimeout(() => setSaveLabel('★ Sauvegardée'), 2000);
 }
 
-// ---------------------------------------------------------------- favourites tab
-const norm = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
+// ---------------------------------------------------------------- carnet
 function renderFavourites() {
   const q = norm($('fav-filter').value);
-  const list = favourites.filter((f) => !q || [f.title, f.tag, f.source].some((v) => norm(v).includes(q)));
+  const group = (f) => f.tag || f.source || 'Autres';
+  const list = favourites.filter((f) => (!tagFilter || group(f) === tagFilter)
+    && (!q || [f.title, f.tag, f.source].some((v) => norm(v).includes(q))));
   const n = favourites.length;
-  $('fav-count').textContent = `${n} sauvegardée${n > 1 ? 's' : ''}`;
+  $('fav-count').textContent = `${n} recette${n > 1 ? 's' : ''}`;
+  const counts = {};
+  favourites.forEach((f) => { counts[group(f)] = (counts[group(f)] || 0) + 1; });
+  $('fav-tags').replaceChildren(...[null, ...Object.keys(counts).sort()].map((t) => el('button', {
+    type: 'button', class: 'chip' + (t === tagFilter ? ' on' : ''), textContent: t ? `${t} · ${counts[t]}` : 'Toutes',
+    onclick: () => { tagFilter = t; renderFavourites(); },
+  })));
   if (!n) {
     $('fav-grid').replaceChildren(el('div', { class: 'empty' },
-      'Aucune recette pour l’instant.', el('br'),
-      'Cherche une recette depuis l’Accueil, puis touche ★ Sauvegarder.'));
+      'Aucune recette pour l’instant.', el('br'), 'Cherche une recette depuis l’accueil, puis touche ♡ Garder.'));
     return;
   }
   if (!list.length) {
-    $('fav-grid').replaceChildren(el('div', { class: 'empty', textContent: 'Aucune recette ne correspond au filtre.' }));
+    $('fav-grid').replaceChildren(el('div', { class: 'empty', textContent: 'Aucune recette ne correspond.' }));
     return;
   }
-  $('fav-grid').replaceChildren(...list.map((f) => card(
-    { title: f.title, image: f.thumbnail, source: f.source, time: f.total_time, tag: f.tag, emoji: f.emoji },
-    () => openRecipe({ url: f.url, title: f.title, favId: f.id }))));
+  $('fav-grid').replaceChildren(...list.map((f) => {
+    const b = el('button', { type: 'button', class: 'card fcard' },
+      plate(f.thumbnail, f.title),
+      el('div', { class: 't', textContent: f.title }),
+      el('div', { class: 'meta', textContent: f.tag || f.source || '' }));
+    b.addEventListener('click', () => openRecipe({ url: f.url, title: f.title, image: f.thumbnail, favId: f.id }));
+    return b;
+  }));
 }
 
 export async function loadFavourites() {
@@ -164,18 +291,30 @@ export async function loadFavourites() {
     favourites = await api('/api/favourites');
   } catch {
     favourites = [];
-    toast('Favoris indisponibles : le serveur ne répond pas');
   }
   renderFavourites();
+  renderResume();
+}
+
+function openCarnet() {
+  nav.go('carnet');
 }
 
 export function initRecipes() {
-  const form = $('home-search');
-  form.addEventListener('submit', (e) => { e.preventDefault(); search($('home-q').value); });
+  $('home-search').addEventListener('submit', (e) => { e.preventDefault(); search($('home-q').value); });
   $('home-q').addEventListener('keyboard-go', () => search($('home-q').value));
   $('fav-filter').addEventListener('input', renderFavourites);
-  $('recipe-save').addEventListener('click', save);
-  nav.onChange(({ tab, stack }) => {
-    if (tab === 'recipes' && !stack.length) loadFavourites();
+  $('rec-save').addEventListener('click', save);
+  $('rec-cook').addEventListener('click', () => current && startCooking(current, 0));
+  for (const b of document.querySelectorAll('[data-serv]')) {
+    b.addEventListener('click', () => {
+      servings = Math.min(50, Math.max(1, servings + Number(b.dataset.serv)));
+      renderIngredients();
+    });
+  }
+  nav.onChange((s) => {
+    if (s === 'carnet') loadFavourites();
+    if (s === 'home') renderResume();
   });
+  loadFavourites();
 }

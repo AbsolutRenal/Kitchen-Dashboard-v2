@@ -4,58 +4,153 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=800, height=480, initial-scale=1, user-scalable=no">
 <title>Kitchen Dashboard</title>
-<link rel="preload" href="assets/fonts/dm-serif-display-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/caladea-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/main.css">
 </head>
 <body>
-<div id="bg"></div>
+<!-- Zen design, made of blocks (docs/design.md). One screen at a time; every
+     screen but the home has « ← » at the top left. No tab bar, no bubble: the
+     player is a block on the home, a compact strip elsewhere. -->
+<main id="screens">
 
-<!-- Level 2: tab screens (one visible at a time) -->
-<div id="screens">
-  <section id="screen-home" class="screen" data-screen="home">
-    <div class="hero" id="hero">
+  <!-- ============================================================ home -->
+  <section class="screen" id="s-home" data-screen="home">
+    <div class="home-left">
       <div class="clock" id="clock">--:--</div>
-      <div class="date" id="date"></div>
-      <form class="pill-search" id="home-search" autocomplete="off">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="home-q" type="text" inputmode="none" data-kb placeholder="Rechercher une recette ou coller son lien…" aria-label="Rechercher une recette ou ouvrir son lien">
-        <button class="btn-accent" type="submit">Rechercher →</button>
+      <div class="date serif" id="date"></div>
+      <p class="hello serif"><span id="hello">Bonjour,</span><br><i>que cuisine-t-on ?</i></p>
+      <button class="ghost-link" type="button" data-go="timers" id="home-timers-link">⏱ Minuteurs</button>
+    </div>
+    <div class="home-right">
+      <form class="search-pill" id="home-search" autocomplete="off">
+        <span class="mut">⌕</span>
+        <input id="home-q" type="text" inputmode="none" data-kb placeholder="Une recette, ou colle son lien…" aria-label="Rechercher une recette ou ouvrir son lien">
+        <button class="btn" type="submit">Chercher</button>
       </form>
+      <div class="card resume" id="resume"></div>
+      <div class="home-bottom">
+        <div class="card player-block" id="player-block">
+          <button class="cov" id="pb-art" type="button" data-go="music" aria-label="Musique"></button>
+          <button class="pb-txt" type="button" data-go="music">
+            <span class="t" id="pb-title">Musique</span>
+            <span class="meta" id="pb-artist">Choisir une playlist</span>
+          </button>
+          <div class="ctl-row">
+            <button class="ctl" data-action="prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+            <button class="ctl pp" data-action="toggle" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path class="play-path" d="M8 5v14l11-7z"/></svg></button>
+            <button class="ctl" data-action="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+          </div>
+        </div>
+        <button class="card timer-block" id="timer-block" type="button" data-go="timers">
+          <span class="ring" id="tb-ring"></span>
+          <span class="tb-txt"><span class="tb-time" id="tb-time">Minuteur</span><span class="meta" id="tb-label">Lancer</span></span>
+        </button>
+      </div>
     </div>
   </section>
 
-  <section id="screen-recipes" class="screen" data-screen="recipes">
-    <div class="head">
-      <h1>Mes recettes</h1>
-      <input id="fav-filter" class="field" type="text" inputmode="none" data-kb placeholder="Filtrer les recettes…" aria-label="Filtrer les recettes">
-      <span class="count" id="fav-count"></span>
+  <!-- ============================================================ results -->
+  <section class="screen" id="s-results" data-screen="results">
+    <div class="side">
+      <span class="k">Recherche</span>
+      <div class="big serif" id="results-title"></div>
+      <div class="mut" id="results-status"></div>
+      <div class="chips" id="results-chips"></div>
     </div>
-    <div class="grid scroll" id="fav-grid"></div>
+    <div class="grid2 scroll" id="results-grid"></div>
   </section>
 
-  <section id="screen-music" class="screen" data-screen="music">
-    <div class="now" id="now">
+  <!-- ============================================================ recipe -->
+  <section class="screen" id="s-recipe" data-screen="recipe">
+    <div class="rec-left">
+      <div class="plate big-plate" id="rec-plate"></div>
+      <h1 class="serif" id="rec-title"></h1>
+      <div class="mut small" id="rec-meta"></div>
+      <div class="stepper" id="rec-servings" hidden>
+        <button type="button" data-serv="-1" aria-label="Moins de personnes">−</button>
+        <span id="rec-serv-label"></span>
+        <button type="button" data-serv="1" aria-label="Plus de personnes">+</button>
+      </div>
+      <div class="row-btns">
+        <button class="btn ghost" type="button" id="rec-save">♡ Garder</button>
+        <button class="btn" type="button" id="rec-cook">Cuisiner →</button>
+      </div>
+    </div>
+    <div class="card rec-card" id="rec-card"></div>
+  </section>
+
+  <!-- ============================================================ cooking mode -->
+  <section class="screen" id="s-cook" data-screen="cook">
+    <div class="cook-main">
+      <span class="k" id="cook-head"></span>
+      <div class="segs" id="cook-segs"></div>
+      <div class="cook-text serif scroll" id="cook-text"></div>
+      <div class="chips" id="cook-ings"></div>
+      <div class="row-btns cook-nav">
+        <button class="btn ghost big" type="button" id="cook-prev">← Étape</button>
+        <button class="btn big" type="button" id="cook-next">Étape →</button>
+      </div>
+    </div>
+    <div class="cook-side">
+      <div class="card cook-timer" id="cook-timer"></div>
+      <div class="card small" id="cook-awake"><span class="k">Écran allumé</span><div class="mut">L’écran ne se met pas en veille pendant le mode cuisine.</div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ carnet -->
+  <section class="screen" id="s-carnet" data-screen="carnet">
+    <div class="side">
+      <span class="k">Mon carnet</span>
+      <div class="big serif" id="fav-count">0 recette</div>
+      <input id="fav-filter" class="field" type="text" inputmode="none" data-kb placeholder="⌕ Filtrer…" aria-label="Filtrer les recettes">
+      <div class="chips col" id="fav-tags"></div>
+    </div>
+    <div class="grid4 scroll" id="fav-grid"></div>
+  </section>
+
+  <!-- ============================================================ timers -->
+  <section class="screen" id="s-timers" data-screen="timers">
+    <div class="tim-head"><h1 class="serif">Minuteurs</h1><span class="mut" id="tim-count"></span></div>
+    <div class="tim-grid scroll" id="tim-grid"></div>
+    <div class="tim-new">
+      <span class="k">Nouveau</span>
+      <button class="btn ghost" type="button" data-preset="60">1 min</button>
+      <button class="btn ghost" type="button" data-preset="300">5 min</button>
+      <button class="btn ghost" type="button" data-preset="600">10 min</button>
+      <button class="btn ghost" type="button" data-preset="1800">30 min</button>
+      <div class="stepper" id="tim-custom">
+        <button type="button" data-min="-1" aria-label="Une minute de moins">−</button>
+        <span id="tim-custom-label">15 min</span>
+        <button type="button" data-min="1" aria-label="Une minute de plus">+</button>
+      </div>
+      <button class="btn" type="button" id="tim-custom-go">Lancer</button>
+    </div>
+  </section>
+
+  <!-- ============================================================ music -->
+  <section class="screen" id="s-music" data-screen="music">
+    <div class="mus-left">
       <div class="art" id="now-art"></div>
-      <div class="info">
-        <div class="title" id="now-title">Rien en cours</div>
-        <div class="artist" id="now-artist">Choisis une playlist ci-dessous</div>
-        <div class="progress"><i id="now-progress"></i></div>
-        <div class="times"><span id="now-cur">0:00</span><span id="now-tot">0:00</span></div>
-      </div>
-      <div class="controls">
-        <button class="ctl" data-action="prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
-        <button class="ctl main" data-action="toggle" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path class="play-path" d="M8 5v14l11-7z"/></svg></button>
-        <button class="ctl" data-action="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
-        <button class="ctl toggle" id="now-shuffle" data-action="shuffle" aria-pressed="false" aria-label="Lecture aléatoire"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2 1.4-1.4zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4h-5.5zm.3 9.4-1.4 1.4 3.1 3.1-2 2H20v-5.5l-2 2-3.2-3z"/></svg></button>
-      </div>
-      <div class="volume">
-        <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
-        <input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume">
-      </div>
     </div>
-    <div class="music-bottom">
+    <div class="mus-right">
+      <span class="k" id="now-device">En écoute</span>
+      <div class="now-title serif" id="now-title">Rien en cours</div>
+      <div class="mut" id="now-artist">Choisis une playlist ou un album ci-dessous</div>
+      <div class="prog"><i id="now-progress"></i></div>
+      <div class="times mut"><span id="now-cur">0:00</span><span id="now-tot">0:00</span></div>
+      <div class="ctl-row big">
+        <button class="ctl toggle" id="now-shuffle" data-action="shuffle" aria-pressed="false" aria-label="Lecture aléatoire"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2 1.4-1.4zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4h-5.5zm.3 9.4-1.4 1.4 3.1 3.1-2 2H20v-5.5l-2 2-3.2-3z"/></svg></button>
+        <button class="ctl" data-action="prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+        <button class="ctl pp" data-action="toggle" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path class="play-path" d="M8 5v14l11-7z"/></svg></button>
+        <button class="ctl" data-action="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+        <div class="volume">
+          <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
+          <input id="volume" type="range" min="0" max="100" value="80" aria-label="Volume">
+        </div>
+      </div>
       <div class="music-bar" id="music-bar">
-        <input id="music-q" class="field" type="text" inputmode="none" data-kb placeholder="Rechercher sur Spotify…" aria-label="Rechercher de la musique">
+        <input id="music-q" class="field" type="text" inputmode="none" data-kb placeholder="⌕ Titres, artistes, playlists…" aria-label="Rechercher de la musique">
         <div class="seg" id="music-kinds" role="group" aria-label="Type">
           <button type="button" data-kind="playlist" aria-pressed="true">Playlists</button>
           <button type="button" data-kind="album" aria-pressed="false">Albums</button>
@@ -64,67 +159,41 @@
         </div>
       </div>
       <div class="detail-head" id="music-detail-head" hidden>
-        <button class="btn" id="music-back" type="button">← Retour</button>
+        <button class="btn ghost" id="music-back" type="button" aria-label="Retour à la liste">←</button>
         <div class="dt"><div class="t" id="detail-title"></div><div class="meta" id="detail-sub"></div></div>
-        <button class="btn" id="detail-play" type="button">▶ Lecture</button>
-        <button class="btn-accent" id="detail-shuffle" type="button">⤮ Aléatoire</button>
+        <button class="btn ghost" id="detail-play" type="button">▶ Lecture</button>
+        <button class="btn" id="detail-shuffle" type="button">⤮ Aléatoire</button>
       </div>
-      <div class="label" id="music-label">Mes playlists</div>
+      <div class="k" id="music-label">Mes playlists</div>
       <div class="list scroll" id="music-list"></div>
     </div>
   </section>
+</main>
+
+<!-- Back to the previous screen (label: where it goes). Hidden on the home. -->
+<button class="pill back-btn" id="back" type="button">← Accueil</button>
+
+<!-- Compact player strip, bottom left, on the screens that have room for it. -->
+<div class="strip" id="strip" hidden>
+  <button class="cov" id="strip-art" type="button" data-go="music" aria-label="Musique"></button>
+  <button class="strip-txt" type="button" data-go="music"><b id="strip-title"></b> · <span class="mut" id="strip-artist"></span></button>
+  <button class="ctl" data-action="toggle" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path class="play-path" d="M8 5v14l11-7z"/></svg></button>
 </div>
 
-<!-- Level 3: floating tab bar + music bubble (two separate buttons: BUG-001) -->
-<div class="nav-wrap" id="nav-wrap">
-  <nav class="tabs" role="tablist" aria-label="Onglets">
-    <button class="tab" role="tab" data-tab="home" aria-selected="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9h-6v-6H9v6H3z"/></svg>Accueil</button>
-    <button class="tab" role="tab" data-tab="recipes" aria-selected="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"/></svg>Recettes</button>
-    <button class="tab" role="tab" data-tab="music" aria-selected="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Musique</button>
-  </nav>
-  <button class="bubble" id="bubble" type="button" aria-label="Mini lecteur" aria-expanded="false">
-    <span class="wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-    <span class="paused-icon">⏸</span>
-  </button>
-</div>
-
-<!-- Level 4: mini player, unfolded under the bubble -->
-<div class="mini" id="mini" role="dialog" aria-label="Mini lecteur">
-  <div class="art" id="mini-art"></div>
-  <div class="title" id="mini-title"></div>
-  <div class="artist" id="mini-artist"></div>
-  <div class="progress"><i id="mini-progress"></i></div>
-  <div class="times"><span id="mini-cur">0:00</span><span id="mini-tot">0:00</span></div>
-  <div class="controls">
-    <button class="ctl" data-action="prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
-    <button class="ctl main" data-action="toggle" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path class="play-path" d="M8 5v14l11-7z"/></svg></button>
-    <button class="ctl" data-action="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+<!-- A timer has finished: on top of everything, until « Arrêter ». -->
+<div class="alarm" id="alarm" hidden role="alertdialog" aria-label="Minuteur terminé">
+  <div class="card">
+    <div class="ring done"><span>00:00</span></div>
+    <div class="serif alarm-title" id="alarm-title"></div>
+    <div class="mut">C’est prêt !</div>
+    <div class="row-btns">
+      <button class="btn ghost" type="button" id="alarm-plus">+1 min</button>
+      <button class="btn terra" type="button" id="alarm-stop">Arrêter</button>
+    </div>
   </div>
 </div>
 
-<!-- Level 5: pushed pages (cover everything, explicit ← Retour) -->
-<section class="page" id="page-results">
-  <div class="topbar"><button class="btn" data-back>← Retour</button><div class="t" id="results-title"></div></div>
-  <div class="status" id="results-status"></div>
-  <div class="grid scroll" id="results-grid"></div>
-</section>
-
-<section class="page" id="page-recipe">
-  <div class="topbar">
-    <button class="btn" data-back>← Retour</button>
-    <div class="t" id="recipe-title"></div>
-    <button class="btn-accent" id="recipe-save" style="height:44px">★ Sauvegarder</button>
-  </div>
-  <div class="status" id="recipe-status"></div>
-  <div id="recipe-body" style="flex:1;min-height:0;display:flex"></div>
-</section>
-
-<!-- Level 6: virtual keyboard -->
 <div class="keyboard" id="keyboard" aria-hidden="true"></div>
-
 <div class="toast" id="toast" role="status"></div>
 
 <script type="module" src="js/main.js"></script>

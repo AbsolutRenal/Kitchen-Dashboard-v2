@@ -11,8 +11,8 @@ bash scripts/run.sh --demo
 
 Creates `.venv/`, installs `requirements.txt`, starts the app on
 `http://127.0.0.1:5050` (5000 is taken by AirPlay on macOS) and opens an
-800×480 Chrome window. `--demo` plays fake music so the bubble and the mini
-player can be tried without Spotify.
+800×480 Chrome window. `--demo` plays fake music so the player block and the
+music strip can be tried without Spotify.
 
 Real Spotify on the Mac would need the keys in a local `.env` and a redirect
 URI on port 5050 added in the Spotify dashboard. Not needed: test Spotify on the Pi.

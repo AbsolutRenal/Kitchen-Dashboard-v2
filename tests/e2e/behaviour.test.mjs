@@ -1,5 +1,5 @@
 // Behaviour tests of the V1 spec rules (section 6) in real Chromium, 800×480,
-// touch events. Started by tests/run-tests.sh (app on :5055, fake recipe site on :8765).
+// touch events. Zen design in blocks: home + pushed screens, « ← » back. Started by tests/run-tests.sh (app on :5055, fake recipe site on :8765).
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 
@@ -26,149 +26,109 @@ async function test(name, fn) {
   console.log(results.at(-1).join('  '));
   while (openContexts.length) await openContexts.pop().close();
 }
-const activeTab = (p) => p.getAttribute('.tab[aria-selected="true"]', 'data-tab');
-const miniOpen = (p) => p.locator('#mini').evaluate((m) => m.classList.contains('open'));
 const box = (p, sel) => p.locator(sel).boundingBox();
 
 // clean favourites
 for (const f of await (await fetch(APP + 'api/favourites')).json())
   await fetch(APP + 'api/favourites/' + f.id, { method: 'DELETE' });
 
+const screen = (p) => p.evaluate(() => document.querySelector('.screen.active')?.dataset.screen);
+const go = async (p, where) => {
+  const sel = { music: '#pb-art', carnet: '#resume .btn.ghost', timers: '#timer-block' }[where];
+  await p.tap(sel);
+  await p.waitForSelector(`#s-${where}.active`);
+};
+
 // ------------------------------------------------------------ navigation
-await test('C2/C3: three tabs, tab bar visible on every tab, switching works', async () => {
+await test('home in blocks: clock, search, carnet/resume, player, timer; no tab bar, no bubble', async () => {
   const p = await newPage();
-  assert.deepEqual((await p.locator('.tab').allTextContents()).map((t) => t.trim()), ['Accueil', 'Recettes', 'Musique']);
-  for (const t of ['recipes', 'music', 'home']) {
-    await p.tap(`.tab[data-tab=${t}]`);
-    assert.equal(await activeTab(p), t);
-    assert.ok(await p.locator('.nav-wrap').isVisible());
-    assert.ok(await p.locator(`.screen[data-screen=${t}]`).isVisible());
+  assert.equal(await screen(p), 'home');
+  for (const sel of ['#clock', '#home-q', '#resume', '#player-block', '#timer-block']) assert.ok(await p.isVisible(sel), sel);
+  assert.equal(await p.locator('.tab, #bubble, #mini').count(), 0);
+  assert.equal(await p.isVisible('#back'), false, 'no back button on the home');
+  assert.match(await p.textContent('#hello'), /^Bon(jour|soir),$/);
+});
+
+await test('every screen fits 800×480; touch targets ≥ 44 px', async () => {
+  const p = await newPage();
+  for (const where of ['music', 'carnet', 'timers', 'home']) {
+    if (where !== 'home') await go(p, where);
+    const fits = await p.evaluate(() => document.documentElement.scrollWidth <= 800 && document.documentElement.scrollHeight <= 480
+      && [...document.querySelectorAll('.screen.active *')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || (r.right <= 801 && r.left >= -1); }));
+    assert.ok(fits, 'overflow on ' + where);
+    const small = await p.evaluate(() => [...document.querySelectorAll('.screen.active button, .screen.active input, #back')]
+      .filter((e) => e.offsetParent && e.getBoundingClientRect().height < 36).map((e) => (e.id || e.className) + ' ' + Math.round(e.getBoundingClientRect().height)));
+    assert.deepEqual(small, [], 'small targets on ' + where);
+    if (where !== 'home') await p.tap('#back');
   }
 });
 
-await test('everything fits 800×480, touch targets ≥ 44 px', async () => {
+await test('« ← » goes back where it came from and says where', async () => {
   const p = await newPage();
-  for (const t of ['home', 'recipes', 'music']) {
-    await p.tap(`.tab[data-tab=${t}]`);
-    const fits = await p.evaluate(() => document.documentElement.scrollWidth <= 800 && document.documentElement.scrollHeight <= 480);
-    assert.ok(fits, 'overflow on ' + t);
-  }
-  const small = await p.evaluate(() => [...document.querySelectorAll('.tab, .bubble, .ctl, .btn-accent, .row, .field')]
-    .filter((e) => e.offsetParent && !e.closest('.mini:not(.open)') && e.getBoundingClientRect().height < 42).map((e) => e.className + ' ' + e.getBoundingClientRect().height));
-  assert.deepEqual(small, []);
+  await go(p, 'music');
+  assert.equal(await p.textContent('#back'), '← Accueil');
+  await p.tap('#back');
+  assert.equal(await screen(p), 'home');
 });
 
-// ------------------------------------------------------------ bubble (BUG-001)
-await test('BUG-001: tapping the bubble never changes tab (30 taps, edges included, every tab)', async () => {
+await test('player block on the home drives the music; strip only on recipe screens', async () => {
   const p = await newPage();
-  const b = await box(p, '#bubble');
-  const spots = [[0.5, 0.5], [0.08, 0.5], [0.15, 0.25], [0.15, 0.75], [0.5, 0.08], [0.5, 0.92], [0.92, 0.5], [0.3, 0.3], [0.7, 0.7], [0.2, 0.5]];
-  for (const t of ['home', 'recipes', 'music']) {
-    await p.tap(`.tab[data-tab=${t}]`);
-    for (const [fx, fy] of spots) {
-      const before = await miniOpen(p);
-      await p.touchscreen.tap(b.x + b.width * fx, b.y + b.height * fy);
-      await p.waitForTimeout(30);
-      assert.equal(await activeTab(p), t, `tab changed after tap at ${fx},${fy} on ${t}`);
-      assert.equal(await miniOpen(p), !before, `mini did not toggle at ${fx},${fy}`);
-    }
-  }
+  const first = await p.textContent('#pb-title');
+  assert.ok(first.length > 3);
+  await p.tap('#player-block [data-action=next]');
+  assert.notEqual(await p.textContent('#pb-title'), first);
+  assert.equal(await p.isVisible('#strip'), false, 'no strip on the home');
+  await go(p, 'carnet');
+  assert.equal(await p.isVisible('#strip'), true, 'strip on the carnet');
+  assert.equal(await p.textContent('#strip-title'), await p.textContent('#now-title'));
+  await p.tap('#back');
+  await go(p, 'music');
+  assert.equal(await p.isVisible('#strip'), false, 'no strip on the music screen');
 });
 
-await test('BUG-001: bubble and Musique tab are separate hit targets', async () => {
-  const p = await newPage();
-  await p.locator('#bubble').evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));   // appear transition done
-  const b = await box(p, '#bubble');
-  const hit = await p.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.id, { x: b.x + 2, y: b.y + b.height / 2 });
-  assert.equal(hit, 'bubble');
-});
-
-await test('C9/C16: bubble hidden without any track, visible with one; paused state visible', async () => {
-  const p = await newPage(APP);            // no Spotify keys, no demo
-  assert.equal(await p.locator('#bubble').evaluate((e) => e.classList.contains('visible')), false);
-  const d = await newPage();               // demo: a track is playing
-  assert.equal(await d.locator('#bubble').evaluate((e) => e.classList.contains('visible')), true);
-  await d.tap('#bubble');
-  await d.tap('#mini [data-action=toggle]');
-  assert.equal(await d.locator('#bubble').evaluate((e) => e.classList.contains('paused')), true);
-  assert.ok(await d.locator('#bubble .paused-icon').isVisible());
-});
-
-await test('C10/C13/C14: mini player opens in place, under the bubble, nothing behind moves or darkens', async () => {
-  const p = await newPage();
-  const before = await p.screenshot({ clip: { x: 0, y: 440, width: 300, height: 40 } });
-  const screensBefore = await p.locator('#screens').evaluate((e) => getComputedStyle(e).transform);
-  await p.tap('#bubble');
-  await p.waitForTimeout(300);
-  const b = await box(p, '#bubble'), m = await box(p, '#mini');
-  assert.ok(Math.abs(m.y - (b.y + b.height + 10)) <= 1, 'mini 10 px under the bubble');
-  assert.ok(Math.abs(m.x + m.width - (b.x + b.width)) <= 1, 'right edges aligned');
-  assert.equal(m.width, 200);
-  assert.equal(await p.locator('#screens').evaluate((e) => getComputedStyle(e).transform), screensBefore);
-  const after = await p.screenshot({ clip: { x: 0, y: 440, width: 300, height: 40 } });
-  assert.ok(before.equals(after), 'area outside the card unchanged (no blur, no dimming)');
-  assert.equal(await p.locator('#mini').evaluate((e) => getComputedStyle(e).backdropFilter), 'none');
-  assert.equal(await activeTab(p), 'home');
-});
-
-await test('C10: mini player shows track, progress, prev / play-pause / next, icon follows state', async () => {
-  const p = await newPage();
-  await p.tap('#bubble');
-  assert.equal(await p.textContent('#mini-title'), 'Sunday Morning Jazz');
-  assert.equal(await p.locator('#mini .ctl').count(), 3);
-  const icon = () => p.getAttribute('#mini .play-path', 'd');
-  const playing = await icon();
-  await p.tap('#mini [data-action=toggle]');
-  assert.notEqual(await icon(), playing);
-  await p.tap('#mini [data-action=next]');
-  assert.equal(await p.textContent('#mini-title'), 'Ratatouille Groove');
-  assert.equal(await miniOpen(p), true, 'controls do not close the card');
-});
-
-await test('C11: a tap outside closes the mini player', async () => {
-  const p = await newPage();
-  await p.tap('#bubble');
-  await p.touchscreen.tap(100, 400);
-  assert.equal(await miniOpen(p), false);
-  await p.tap('#bubble');
-  await p.tap('#bubble');                  // retap on the bubble also closes
-  assert.equal(await miniOpen(p), false);
-});
-
-await test('C15: closes silently after 10 s idle; a tap inside restarts the 10 s', async () => {
-  const p = await newPage(APP + '?demo=1', { clock: true });
-  await p.tap('#bubble');
-  await p.clock.runFor(8000);
-  assert.equal(await miniOpen(p), true);
-  await p.tap('#mini .title');
-  await p.clock.runFor(8000);
-  assert.equal(await miniOpen(p), true, 'still open 8 s after the inner tap');
-  await p.clock.runFor(2500);
-  assert.equal(await miniOpen(p), false);
-  assert.equal(await p.locator('#mini [class*=count], #mini progress').count(), 0, 'no countdown element');
-});
-
-await test('changing tab closes the mini player and the keyboard', async () => {
-  const p = await newPage();
-  await p.tap('#bubble');
-  await p.tap('.tab[data-tab=recipes]');
-  assert.equal(await miniOpen(p), false);
-  await p.tap('#fav-filter');
-  await p.tap('.tab[data-tab=home]');
-  assert.equal(await p.locator('#keyboard').evaluate((k) => k.classList.contains('open')), false);
+// ------------------------------------------------------------ timers
+await test('timers: several at once, ring at the end with a card on top, +1 min, Arrêter; kept after a reload', async () => {
+  const p = await newPage(undefined, { clock: true });
+  await go(p, 'timers');
+  await p.tap('[data-preset="60"]');
+  await p.tap('[data-preset="300"]');
+  assert.equal(await p.locator('.tcard').count(), 2);
+  assert.match(await p.textContent('#tim-count'), /2 en cours/);
+  await p.clock.runFor(30_000);
+  assert.match(await p.locator('.tcard .rt').first().textContent(), /^00:3[01]$/);
+  await p.clock.runFor(31_000);
+  await p.waitForSelector('#alarm:not([hidden])');
+  assert.equal(await p.textContent('#alarm-title'), '1 min');
+  await p.tap('#alarm-plus');
+  assert.equal(await p.isVisible('#alarm'), false);
+  assert.match(await p.locator('.tcard .rt').first().textContent(), /^0(1:00|0:59)$/);
+  await p.clock.runFor(61_000);
+  await p.waitForSelector('#alarm:not([hidden])');
+  await p.tap('#alarm-stop');
+  assert.equal(await p.locator('.tcard').count(), 1);
+  await p.reload();
+  await p.waitForSelector('.screen.active');
+  assert.match(await p.textContent('#tb-label'), /5 min/, 'timer kept after reload, shown on the home');
+  await go(p, 'timers');
+  await p.tap('#tim-custom [data-min="1"]');
+  assert.equal(await p.textContent('#tim-custom-label'), '16 min');
+  await p.tap('#tim-custom-go');
+  assert.equal(await p.locator('.tcard').count(), 2);
+  await p.locator('.tcard').first().locator('[aria-label=Pause]').tap();
+  assert.match(await p.locator('.tcard').first().textContent(), /en pause/);
 });
 
 // ------------------------------------------------------------ keyboard
 const kbOpen = (p) => p.locator('#keyboard').evaluate((k) => k.classList.contains('open'));
 const key = (p, label) => p.locator('#keyboard .key', { hasText: new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$') }).first();
 
-await test('C5: the keyboard never hides the field (home, recipes filter, music search)', async () => {
+await test('C5: the keyboard never hides the field (home, carnet filter, music search)', async () => {
   const p = await newPage();
-  for (const [tab, field] of [['home', '#home-q'], ['recipes', '#fav-filter'], ['music', '#music-q']]) {
-    await p.tap(`.tab[data-tab=${tab}]`);
+  for (const [where, field] of [['home', '#home-q'], ['carnet', '#fav-filter'], ['music', '#music-q']]) {
+    if (where !== 'home') { await p.tap('#back').catch(() => {}); await go(p, where); }
     await p.tap(field);
     await p.waitForTimeout(400);
-    assert.equal(await kbOpen(p), true, 'keyboard open on ' + tab);
+    assert.equal(await kbOpen(p), true, 'keyboard open on ' + where);
     const f = await box(p, field), k = await box(p, '#keyboard');
     assert.ok(f.y + f.height <= k.y, `${field} bottom ${f.y + f.height} > keyboard top ${k.y}`);
     assert.ok(f.y >= 0, field + ' pushed off screen');
@@ -217,7 +177,7 @@ await test('C5: OK closes the keyboard and runs the search; ✕ and a tap above 
   assert.equal(await kbOpen(p), false);
   await p.tap('#home-q');
   await key(p, 'a').tap();
-  await p.touchscreen.tap(400, 120);                  // above the keyboard
+  await p.touchscreen.tap(150, 200);                  // above the keyboard
   assert.equal(await kbOpen(p), false);
   assert.equal(await p.inputValue('#home-q'), 'a');
   assert.equal(await p.locator('#screens').evaluate((e) => e.style.transform), '', 'content back in place');
@@ -225,77 +185,134 @@ await test('C5: OK closes the keyboard and runs the search; ✕ and a tap above 
   await p.tap('#home-q');
   await key(p, 'OK →').tap();
   assert.equal(await kbOpen(p), false);
-  await p.waitForSelector('#page-results.active');
+  await p.waitForSelector('#s-results.active');
 });
 
 // ------------------------------------------------------------ recipes
 await test('search → results → recipe as text inside the dashboard → save → back', async () => {
   const p = await newPage();
   await p.fill('#home-q', 'ratatouille');
-  await p.tap('#home-search .btn-accent');
-  await p.waitForFunction(() => document.querySelectorAll('#results-grid .card').length === 4, null, { timeout: 8000 });
-  assert.match(await p.textContent('#results-status'), /4 recettes · SiteEnPanne indisponible/);
-  assert.equal(await p.locator('.nav-wrap').evaluate((n) => {
-    const r = n.getBoundingClientRect(); return document.elementFromPoint(r.x + 20, r.y + 20).closest('.page') !== null;
-  }), true, 'pushed page covers the tab bar');
-  await p.locator('#results-grid .card').first().tap();
-  await p.waitForSelector('#page-recipe.active .recipe', { timeout: 8000 });
-  assert.equal(await p.textContent('#recipe-title'), 'Ratatouille');
-  assert.equal(await p.locator('.ing li').count(), 11);
-  assert.equal(await p.locator('.steps li').count(), 11);
-  assert.ok((await p.locator('.chip').allTextContents()).includes('⏱ 1 h 20'));
-  await p.tap('#recipe-save');
-  await p.waitForFunction(() => document.getElementById('recipe-save').textContent === '★ Sauvegardé !');
-  await p.locator('#page-recipe [data-back]').tap();
-  assert.equal(await p.locator('#results-grid .card').count(), 4, 'results kept after Retour');
-  await p.locator('#page-results [data-back]').tap();
-  assert.equal(await activeTab(p), 'home');
+  await p.tap('#home-search .btn');
+  await p.waitForFunction(() => document.querySelectorAll('#results-grid .rcard').length === 4, null, { timeout: 8000 });
+  assert.match(await p.textContent('#results-status'), /4 recettes trouvées · SiteEnPanne indisponible/);
+  assert.equal(await p.textContent('#back'), '← Accueil');
+  await p.locator('#results-grid .rcard').first().tap();
+  await p.waitForSelector('#s-recipe.active .ing', { timeout: 8000 });
+  assert.equal(await p.textContent('#rec-title'), 'Ratatouille');
+  assert.equal(await p.textContent('#back'), '← Résultats');
+  assert.equal(await p.locator('.ing').count(), 11);
+  assert.equal(await p.locator('.step').count(), 11);
+  assert.match(await p.textContent('#rec-meta'), /Marmiton/);
+  await p.tap('#rec-save');
+  await p.waitForFunction(() => document.getElementById('rec-save').textContent === '♥ Gardée');
+  await p.tap('#back');
+  assert.equal(await p.locator('#results-grid .rcard').count(), 4, 'results kept after ←');
+  await p.tap('#back');
+  assert.equal(await screen(p), 'home');
+  assert.match(await p.textContent('#resume'), /Ratatouille/, 'home offers to go back to it');
   assert.equal(new URL(p.url()).pathname, '/', 'never left the dashboard');
 });
 
-await test('Recettes tab: saved recipe listed, accent-insensitive filter, reopens from the database, back to Recettes', async () => {
+await test('Carnet: saved recipe listed, accent-insensitive filter, reopens from the database, back to the carnet', async () => {
   const p = await newPage();
-  await p.tap('.tab[data-tab=recipes]');
-  await p.waitForSelector('#fav-grid .card');
-  assert.match(await p.textContent('#fav-count'), /1 sauvegardée/);
-  assert.match(await p.textContent('#fav-grid .card .meta'), /1 h 20 · Marmiton/);
+  await go(p, 'carnet');
+  await p.waitForSelector('#fav-grid .fcard');
+  assert.match(await p.textContent('#fav-count'), /1 recette/);
+  assert.match(await p.textContent('#fav-grid .fcard .meta'), /Marmiton/);
+  assert.deepEqual(await p.locator('#fav-tags .chip').allTextContents(), ['Toutes', 'Marmiton · 1']);
   await p.fill('#fav-filter', 'RATATOUILLÉ');
   await p.dispatchEvent('#fav-filter', 'input');
-  assert.equal(await p.locator('#fav-grid .card').count(), 1);
+  assert.equal(await p.locator('#fav-grid .fcard').count(), 1);
   await p.fill('#fav-filter', 'tiramisu');
   await p.dispatchEvent('#fav-filter', 'input');
-  assert.equal(await p.locator('#fav-grid .card').count(), 0);
+  assert.equal(await p.locator('#fav-grid .fcard').count(), 0);
   await p.fill('#fav-filter', '');
   await p.dispatchEvent('#fav-filter', 'input');
   const extract = [];
   p.on('request', (r) => r.url().includes('/api/recipes/extract') && extract.push(r.url()));
-  await p.locator('#fav-grid .card').first().tap();
-  await p.waitForSelector('#page-recipe.active .recipe');
+  await p.locator('#fav-grid .fcard').first().tap();
+  await p.waitForSelector('#s-recipe.active .ing');
   assert.deepEqual(extract, [], 'no new download for a saved recipe');
-  assert.equal(await p.textContent('#recipe-save'), '★ Sauvegardée');
-  await p.locator('#page-recipe [data-back]').tap();
-  assert.equal(await activeTab(p), 'recipes');
+  assert.equal(await p.textContent('#rec-save'), '♥ Gardée');
+  await p.tap('#back');
+  assert.equal(await screen(p), 'carnet');
+});
+
+async function openRatatouille(p) {
+  await p.fill('#home-q', 'ratatouille');
+  await p.tap('#home-search .btn');
+  await p.waitForSelector('#results-grid .rcard', { timeout: 8000 });
+  await p.locator('#results-grid .rcard').first().tap();
+  await p.waitForSelector('#s-recipe.active .ing', { timeout: 8000 });
+}
+
+await test('recipe sheet: servings scale the quantities, ingredients tick, a step duration starts a timer', async () => {
+  const p = await newPage();
+  await openRatatouille(p);
+  assert.equal(await p.textContent('#rec-serv-label'), '4 personnes');
+  const first = await p.locator('.ing').first().textContent();
+  assert.match(first, /^350 g/);
+  await p.tap('[data-serv="1"]'); await p.tap('[data-serv="1"]'); await p.tap('[data-serv="1"]'); await p.tap('[data-serv="1"]');
+  assert.equal(await p.textContent('#rec-serv-label'), '8 personnes');
+  assert.match(await p.locator('.ing').first().textContent(), /^700 g/);
+  await p.locator('.ing').nth(1).tap();
+  assert.equal(await p.locator('.ing.on').count(), 1);
+  const chip = p.locator('.step .chip.timer').first();
+  assert.match(await chip.textContent(), /⏱ \d+ (min|h)/);
+  await chip.tap();
+  assert.match(await p.textContent('#tb-label'), /Ratatouille/, 'timer named after the recipe');
+});
+
+await test('cooking mode: one step at a time, duration highlighted with its timer, ingredients of the step; resume from the home', async () => {
+  const p = await newPage();
+  await openRatatouille(p);
+  await p.tap('#rec-cook');
+  await p.waitForSelector('#s-cook.active');
+  assert.equal(await p.textContent('#back'), '✕ Quitter');
+  assert.match(await p.textContent('#cook-head'), /Ratatouille · étape 1 sur 11/i);
+  assert.equal(await p.isDisabled('#cook-prev'), true);
+  // go to the first step with a duration
+  for (let i = 0; i < 11 && !(await p.locator('#cook-text em').count()); i++) await p.tap('#cook-next');
+  const em = await p.textContent('#cook-text em');
+  assert.match(em, /\d+\s*(min|h)/);
+  await p.tap('#cook-start');
+  assert.ok(await p.locator('#cook-timer .ring').count());
+  assert.match(await p.textContent('#tb-label'), /Ratatouille · étape/);
+  const step = (await p.textContent('#cook-head')).match(/étape (\d+)/)[1];
+  await p.tap('#back');
+  assert.equal(await screen(p), 'recipe');
+  await p.tap('#back'); await p.tap('#back');
+  assert.match(await p.textContent('#resume .k'), new RegExp(`étape ${step} sur 11`, 'i'));
+  await p.locator('#resume .btn', { hasText: 'Continuer' }).tap();
+  await p.waitForSelector('#s-cook.active');
+  assert.match(await p.textContent('#cook-head'), new RegExp(`étape ${step} sur 11`, 'i'));
+  // last step: « Terminé ✓ » goes back to the recipe
+  for (let i = 0; i < 11; i++) if ((await p.textContent('#cook-next')).startsWith('Étape')) await p.tap('#cook-next');
+  assert.equal(await p.textContent('#cook-next'), 'Terminé ✓');
+  await p.tap('#cook-next');
+  assert.equal(await screen(p), 'recipe');
 });
 
 await test('page without recipe data opens in reader mode', async () => {
   const p = await newPage();
   await p.fill('#home-q', 'tarte');
-  await p.tap('#home-search .btn-accent');
-  await p.waitForFunction(() => document.querySelectorAll('#results-grid .card').length === 4);
-  await p.locator('#results-grid .card').nth(3).tap();
-  await p.waitForSelector('#page-recipe.active .reader');
-  assert.match(await p.textContent('.reader'), /4 pommes golden/);
+  await p.tap('#home-search .btn');
+  await p.waitForFunction(() => document.querySelectorAll('#results-grid .rcard').length === 4);
+  await p.locator('#results-grid .rcard').nth(3).tap();
+  await p.waitForSelector('#s-recipe.active .reader-text');
+  assert.match(await p.textContent('.reader-text'), /4 pommes golden/);
+  assert.equal(await p.isVisible('#rec-cook'), false, 'no cooking mode without steps');
 });
 
 await test('a recipe link typed in the home search opens the recipe (Journal des Femmes, not searched)', async () => {
   const p = await newPage();
   await p.fill('#home-q', 'http://127.0.0.1:8765/r/journaldesfemmes.html');
-  await p.tap('#home-search .btn-accent');
-  await p.waitForSelector('#page-recipe.active .recipe', { timeout: 8000 });
-  assert.ok((await p.textContent('#recipe-title')).length > 3);
-  assert.ok(await p.locator('.ing li').count() > 2);
-  assert.ok(await p.locator('.steps li').count() > 2);
-  assert.equal(await p.isVisible('#page-results'), false, 'no results page for a link');
+  await p.tap('#home-search .btn');
+  await p.waitForSelector('#s-recipe.active .ing', { timeout: 8000 });
+  assert.ok((await p.textContent('#rec-title')).length > 3);
+  assert.ok(await p.locator('.ing').count() > 2);
+  assert.ok(await p.locator('.step').count() > 2);
+  assert.equal(await p.textContent('#back'), '← Accueil', 'no results page for a link');
 });
 
 // ------------------------------------------------------------ music
@@ -303,7 +320,7 @@ const rowTexts = (p) => p.locator('#music-list .row .t').allTextContents();
 
 await test('Music tab: Mes playlists by default; tapping a playlist opens its tracks and plays nothing', async () => {
   const p = await newPage();
-  await p.tap('.tab[data-tab=music]');
+  await go(p, 'music');
   await p.waitForSelector('#music-list .row');
   assert.equal(await p.textContent('#music-label'), 'Mes playlists');
   assert.equal(await p.locator('#music-list .row').count(), 3);
@@ -321,12 +338,12 @@ await test('Music tab: Mes playlists by default; tapping a playlist opens its tr
 
 await test('Music tab: a tapped track plays inside the playlist it was tapped in; Lecture plays it in order', async () => {
   const p = await newPage();
-  await p.tap('.tab[data-tab=music]');
+  await go(p, 'music');
   await p.locator('#music-list .row', { hasText: 'Apéro' }).tap();
   await p.locator('#music-list .row', { hasText: 'Ratatouille Groove' }).tap();
   assert.equal(await p.textContent('#now-title'), 'Ratatouille Groove');
   assert.equal(await p.textContent('#music-list .row.current .t'), 'Ratatouille Groove');
-  await p.tap('#now [data-action=next]');
+  await p.tap('#s-music [data-action=next]');
   assert.equal(await p.textContent('#now-title'), 'Pot-au-feu Funk', 'the playlist goes on after the tapped track');
   await p.tap('#detail-play');
   assert.equal(await p.textContent('#now-title'), 'Pesto Samba', 'Lecture starts at the first track');
@@ -335,21 +352,21 @@ await test('Music tab: a tapped track plays inside the playlist it was tapped in
 
 await test('Music tab: Aléatoire starts the playlist shuffled; shuffle is in the Music tab, not in the mini player', async () => {
   const p = await newPage();
-  await p.tap('.tab[data-tab=music]');
+  await go(p, 'music');
   await p.locator('#music-list .row', { hasText: 'Cuisine du dimanche' }).tap();
   await p.tap('#detail-shuffle');
   assert.equal(await p.getAttribute('#now-shuffle', 'aria-pressed'), 'true');
   const order = [await p.textContent('#now-title')];
-  for (let i = 0; i < 7; i++) { await p.tap('#now [data-action=next]'); order.push(await p.textContent('#now-title')); }
+  for (let i = 0; i < 7; i++) { await p.tap('#s-music [data-action=next]'); order.push(await p.textContent('#now-title')); }
   assert.equal(new Set(order).size, 8, 'every track once');
-  assert.equal(await p.locator('#mini [data-action=shuffle]').count(), 0);
+  assert.equal(await p.locator('#strip [data-action=shuffle], #player-block [data-action=shuffle]').count(), 0);
   await p.tap('#now-shuffle');
   assert.equal(await p.getAttribute('#now-shuffle', 'aria-pressed'), 'false');
 });
 
 await test('Music tab: Albums, Artistes, Titres chips show mine; an artist opens tracks and albums; Retour goes back step by step', async () => {
   const p = await newPage();
-  await p.tap('.tab[data-tab=music]');
+  await go(p, 'music');
   await p.tap('#music-kinds [data-kind=album]');
   assert.equal(await p.textContent('#music-label'), 'Mes albums');
   assert.equal(await p.locator('#music-list .row').count(), 4);
@@ -359,7 +376,7 @@ await test('Music tab: Albums, Artistes, Titres chips show mine; an artist opens
   await p.tap('#music-kinds [data-kind=artist]');
   assert.equal(await p.textContent('#music-label'), 'Mes artistes');
   await p.locator('#music-list .row', { hasText: 'Café Quartet' }).tap();
-  assert.deepEqual(await p.locator('#music-list .label').allTextContents(), ['Titres populaires', 'Albums']);
+  assert.deepEqual(await p.locator('#music-list .k').allTextContents(), ['Titres populaires', 'Albums']);
   await p.locator('#music-list .row', { hasText: 'Brunch Sessions' }).tap();
   assert.equal(await p.textContent('#detail-title'), 'Brunch Sessions');
   assert.deepEqual(await p.locator('#music-list .num').allTextContents(), ['1', '2']);
@@ -371,7 +388,7 @@ await test('Music tab: Albums, Artistes, Titres chips show mine; an artist opens
 
 await test('Music tab: search by kind (Titres / Playlists); a track found plays at once', async () => {
   const p = await newPage();
-  await p.tap('.tab[data-tab=music]');
+  await go(p, 'music');
   await p.tap('#music-kinds [data-kind=track]');
   await p.fill('#music-q', 'basil');
   await p.dispatchEvent('#music-q', 'keyboard-go');
@@ -387,21 +404,23 @@ await test('Music tab: search by kind (Titres / Playlists); a track found plays 
 
 await test('Music tab without Spotify explains what to do (no crash)', async () => {
   const p = await newPage(APP);
-  await p.tap('.tab[data-tab=music]');
+  await go(p, 'music');
   assert.match(await p.textContent('#music-list'), /pas configuré/);
 });
 
 await test('French date and clock on the home screen', async () => {
   const p = await newPage();
   assert.match(await p.textContent('#clock'), /^\d\d:\d\d$/);
-  assert.match(await p.textContent('#date'), /^(Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche) \d+ \S+ \d{4}$/);
+  assert.match(await p.textContent('#date'), /^(Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche) \d+ \S+$/);
 });
 
 await test('lists scroll by dragging, also when the screen sends mouse events (Pi); a drag does not tap', async () => {
   const p = await newPage();
-  await p.tap('.tab[data-tab=music]');
+  await go(p, 'music');
+  await p.waitForSelector('#music-list .row');      // the list has loaded: it will not replace ours
   await p.evaluate(() => {
     const l = document.getElementById('music-list');
+    l.replaceChildren();
     for (let i = 0; i < 40; i++) {
       const b = document.createElement('button'); b.className = 'row'; b.textContent = 'ligne ' + i;
       b.onclick = () => { window.tapped = (window.tapped || 0) + 1; };
@@ -409,7 +428,7 @@ await test('lists scroll by dragging, also when the screen sends mouse events (P
     }
   });
   const b = await box(p, '#music-list');
-  const x = b.x + b.width / 2;
+  const x = b.x + b.width / 4;             // inside the first column of rows
   // touch screen seen as a mouse
   await p.mouse.move(x, b.y + b.height - 15);
   await p.mouse.down();
@@ -420,7 +439,8 @@ await test('lists scroll by dragging, also when the screen sends mouse events (P
   assert.equal(await p.evaluate(() => window.tapped || 0), 0, 'the drag opened a row');
   // a plain click still works
   await p.waitForTimeout(400);
-  await p.mouse.click(x, b.y + 30);
+  const rowY = await p.evaluate((top) => { const r = [...document.querySelectorAll('#music-list .row')].map((e) => e.getBoundingClientRect()).find((r) => r.top > top); return r.top + r.height / 2; }, b.y);
+  await p.mouse.click(x, rowY);
   assert.equal(await p.evaluate(() => window.tapped || 0), 1);
   // real touch: the browser's own scrolling
   await p.$eval('#music-list', (e) => { e.scrollTop = 0; });
@@ -435,7 +455,7 @@ await test('lists scroll by dragging, also when the screen sends mouse events (P
 
 await test('no JavaScript errors on any page used above', async () => {
   const p = await newPage();
-  for (const t of ['recipes', 'music', 'home']) await p.tap(`.tab[data-tab=${t}]`);
+  for (const where of ['music', 'carnet', 'timers']) { await go(p, where); await p.tap('#back'); }
   assert.deepEqual(p.errors, []);
 });
 

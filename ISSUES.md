@@ -50,6 +50,12 @@ risk; close it with the commit and the test that proves the fix.
 
 ## Closed
 
+### DESIGN-001 Zen redesign in blocks (Dec 2026)
+The tab bar, the music bubble and the background photo are gone: the home is a
+board of blocks, other screens are pushed with a back button (see docs/design.md).
+Adds cooking mode and timers. Entries below that mention the bubble or the
+background photo describe the old design.
+
 ### KIOSK-001 Opening the browser on the Pi made the kiosk open a tab every few seconds
 - The kiosk used the normal Chromium profile. With the browser already open,
   the kiosk's Chromium handed the URL to it (new tab) and exited; systemd

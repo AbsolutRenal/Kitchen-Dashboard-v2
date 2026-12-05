@@ -2,7 +2,7 @@
 # Run Kitchen Dashboard V2 for development, on the Mac or on the Pi.
 #
 #   bash scripts/run.sh            # app + an 800×480 Chromium/Chrome window
-#   bash scripts/run.sh --demo     # fake music, to see the bubble and mini player without Spotify
+#   bash scripts/run.sh --demo     # fake music, to see the player block and strip without Spotify
 #   bash scripts/run.sh --no-browser
 #   bash scripts/run.sh --kiosk    # Pi: full screen, no window frame
 #   PORT=5050 bash scripts/run.sh  # macOS: port 5000 is taken by AirPlay (default there is 5050)
