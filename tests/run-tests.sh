@@ -15,10 +15,10 @@ bash "$ROOT/tests/fixtures/fetch-fixtures.sh" >/dev/null
 echo "=== backend (pytest)"
 "$PY" -m pytest -q "$ROOT/tests/backend"
 
-# Fake recipe site: a search page + real saved recipe pages (Marmiton, 750g, CuisineAZ).
+# Fake recipe site: a search page + real saved recipe pages (Marmiton, 750g, CuisineAZ, Journal des Femmes).
 SITE_DIR="$(mktemp -d)"
 cp -R "$ROOT/tests/fixtures/fake-site/." "$SITE_DIR/"
-for f in marmiton 750g cuisineaz; do cp "$ROOT/tests/fixtures/.downloaded/$f.html" "$SITE_DIR/r/$f.html"; done
+for f in marmiton 750g cuisineaz journaldesfemmes; do cp "$ROOT/tests/fixtures/.downloaded/$f.html" "$SITE_DIR/r/$f.html"; done
 
 export KD_SEARCH_SOURCES='[
   {"name": "FakeSite", "url": "http://127.0.0.1:8765/search.html?q={q}", "pattern": "127\\.0\\.0\\.1:8765/r/[^/]+\\.html$"},

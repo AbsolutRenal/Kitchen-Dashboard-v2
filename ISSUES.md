@@ -30,6 +30,24 @@ risk; close it with the commit and the test that proves the fix.
 - Mouse cursor: `unclutter` only works on X11. On Wayland it may stay visible
   until the first touch; to check on the screen.
 
+### SPOTIFY-001 New music features not yet tried with the real Spotify account
+- The Music tab now lists « Mes albums », « Mes artistes », « Mes titres likés »
+  and opens playlists / albums / artists. Tested in demo mode only.
+- Needs two new Spotify permissions (`user-library-read`, `user-follow-read`):
+  the V1 login on the Pi lacks them, so those three lists show « Se reconnecter
+  à Spotify » until the user logs in again once (Playlists keep working).
+- Spotify's February 2026 restrictions: an artist's « Titres populaires » may no
+  longer be served (the artist page then shows only albums), and tracks of
+  playlists the user does not own may be refused (message shown). To check on the Pi.
+
+### RECIPES-001 Journal des Femmes cannot be searched
+- Its `robots.txt` forbids automated use of its search pages (`/search/`,
+  `/recherche/`, `/s/`); its results also come from a private API. Not added
+  as a search source on purpose.
+- Its recipe pages are allowed and carry schema.org data: typing or pasting a
+  recipe link in the home search opens it and it can be saved (unit test on a
+  real saved JDF page + e2e test).
+
 ## Closed
 
 ### TOUCH-001 Lists did not scroll with a finger on the Pi

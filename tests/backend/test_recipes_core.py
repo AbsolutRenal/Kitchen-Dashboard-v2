@@ -42,6 +42,14 @@ def test_cuisineaz_bare_step_labels_are_dropped():
     assert steps and not any(t.lower().startswith("etape") for t in steps)
 
 
+def test_journal_des_femmes_opened_by_link():
+    # Not searched (robots.txt forbids its search pages): opened from a pasted link.
+    r = recipes.extract_html(load("journaldesfemmes"), "https://cuisine.journaldesfemmes.fr/recette/1-x")
+    assert r["mode"] == "recipe"
+    assert r["title"] and r["image"].startswith("https://")
+    assert r["ingredient_groups"][0]["items"] and r["sections"][0]["steps"]
+
+
 def test_unknown_site_with_schema_org_still_works():
     r = recipes.extract_html(load("marmiton"), "https://un-blog-inconnu.fr/ratatouille")
     assert r["mode"] == "recipe" and r["title"] == "Ratatouille"

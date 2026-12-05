@@ -18,7 +18,7 @@
       <div class="date" id="date"></div>
       <form class="pill-search" id="home-search" autocomplete="off">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="home-q" type="text" inputmode="none" data-kb placeholder="Rechercher une recette…" aria-label="Rechercher une recette">
+        <input id="home-q" type="text" inputmode="none" data-kb placeholder="Rechercher une recette ou coller son lien…" aria-label="Rechercher une recette ou ouvrir son lien">
         <button class="btn-accent" type="submit">Rechercher →</button>
       </form>
     </div>
@@ -46,6 +46,7 @@
         <button class="ctl" data-action="prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
         <button class="ctl main" data-action="toggle" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path class="play-path" d="M8 5v14l11-7z"/></svg></button>
         <button class="ctl" data-action="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+        <button class="ctl toggle" id="now-shuffle" data-action="shuffle" aria-pressed="false" aria-label="Lecture aléatoire"><svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2 1.4-1.4zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4h-5.5zm.3 9.4-1.4 1.4 3.1 3.1-2 2H20v-5.5l-2 2-3.2-3z"/></svg></button>
       </div>
       <div class="volume">
         <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>
@@ -53,8 +54,22 @@
       </div>
     </div>
     <div class="music-bottom">
-      <input id="music-q" class="field" style="flex:none" type="text" inputmode="none" data-kb placeholder="Chansons, artistes, playlists…" aria-label="Rechercher de la musique">
-      <div class="label" id="music-label">Vos playlists</div>
+      <div class="music-bar" id="music-bar">
+        <input id="music-q" class="field" type="text" inputmode="none" data-kb placeholder="Rechercher sur Spotify…" aria-label="Rechercher de la musique">
+        <div class="seg" id="music-kinds" role="group" aria-label="Type">
+          <button type="button" data-kind="playlist" aria-pressed="true">Playlists</button>
+          <button type="button" data-kind="album" aria-pressed="false">Albums</button>
+          <button type="button" data-kind="artist" aria-pressed="false">Artistes</button>
+          <button type="button" data-kind="track" aria-pressed="false">Titres</button>
+        </div>
+      </div>
+      <div class="detail-head" id="music-detail-head" hidden>
+        <button class="btn" id="music-back" type="button">← Retour</button>
+        <div class="dt"><div class="t" id="detail-title"></div><div class="meta" id="detail-sub"></div></div>
+        <button class="btn" id="detail-play" type="button">▶ Lecture</button>
+        <button class="btn-accent" id="detail-shuffle" type="button">⤮ Aléatoire</button>
+      </div>
+      <div class="label" id="music-label">Mes playlists</div>
       <div class="list scroll" id="music-list"></div>
     </div>
   </section>

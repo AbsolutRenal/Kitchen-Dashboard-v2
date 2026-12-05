@@ -5,9 +5,10 @@
 //    same controls also drive the phone or a Raspotify device (ADR-002 plan B).
 //  - Demo: fake tracks, to see and test the bubble without Spotify (rule C16).
 const listeners = new Set();
-let state = { known: false, isPlaying: false, title: '', artist: '', art: '', position: 0, duration: 0, contextUri: null, at: Date.now() };
+let state = { known: false, isPlaying: false, title: '', artist: '', art: '', position: 0, duration: 0, contextUri: null, trackUri: null, shuffle: false, at: Date.now() };
 let backend = null;
 export let status = 'loading';   // loading | demo | connected | disconnected | unconfigured
+export let missingScopes = [];   // Spotify permissions the saved login lacks (V1 login)
 
 export const getState = () => ({ ...state, position: livePosition() });
 export function subscribe(fn) { listeners.add(fn); fn(getState()); }
@@ -29,66 +30,113 @@ export const toggle = () => backend?.toggle();
 export const next = () => backend?.next();
 export const prev = () => backend?.prev();
 export const setVolume = (pct) => backend?.setVolume(pct);
-export const playContext = (uri) => backend?.play({ context_uri: uri });
-export const playUris = (uris) => backend?.play({ uris });
-export const playlists = () => backend?.playlists() ?? [];
-export const search = (q) => backend?.search(q) ?? { tracks: [], playlists: [], artists: [] };
+export const setShuffle = (on) => backend?.setShuffle(on);
+/** Start playing. what: { contextUri } or { uris }, plus offsetUri (start at
+ *  this track) and total (size of the list, for a random first track).
+ *  shuffle: true / false sets the mode first; undefined keeps the current one. */
+export const play = (what, { shuffle } = {}) => backend?.play(what, shuffle);
+// Lists of items { kind, id, uri, name, sub, image, contextUri? }.
+// kind: playlist | album | artist | track.
+export const KINDS = ['playlist', 'album', 'artist', 'track'];
+export const library = (kind) => backend?.library(kind) ?? [];
+export const search = (q, kind) => backend?.search(q, kind) ?? [];
+/** Inside a playlist / album / artist: { name, sub, image, tracks, albums }. */
+export const detail = (item) => backend?.detail(item);
 
 // ======================================================================= demo
 const DEMO_COLORS = ['#b5651d', '#3d6b57', '#6b4a8a', '#8a3d3d', '#3d5a8a'];
 const cover = (i, label) => 'data:image/svg+xml,' + encodeURIComponent(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${DEMO_COLORS[i % 5]}"/>` +
   `<circle cx="50" cy="50" r="26" fill="none" stroke="#e8c97a" stroke-width="3"/><text x="50" y="57" font-size="18" text-anchor="middle" fill="#f0ece4" font-family="sans-serif">${label}</text></svg>`);
+const DEMO_ARTISTS = ['Café Quartet', 'Les Casseroles', 'Low Heat', 'Trio Verde']
+  .map((name, i) => ({ kind: 'artist', id: 'a' + i, uri: 'demo:artist:' + i, name, sub: 'Artiste', image: cover(i + 2, '🎤') }));
+const DEMO_ALBUMS = [['Brunch Sessions', 0], ['Mijoté', 1], ['Feu doux', 2], ['Verde', 3]]
+  .map(([name, a], i) => ({ kind: 'album', id: 'b' + i, uri: 'demo:album:' + i, name, artist: a, sub: DEMO_ARTISTS[a].name, image: cover(i, '◉') }));
 const DEMO_TRACKS = [
-  { title: 'Sunday Morning Jazz', artist: 'Café Quartet', duration: 215_000 },
-  { title: 'Ratatouille Groove', artist: 'Les Casseroles', duration: 187_000 },
-  { title: 'Slow Simmer', artist: 'Low Heat', duration: 242_000 },
-  { title: 'Basil & Bossa', artist: 'Trio Verde', duration: 198_000 },
-].map((t, i) => ({ ...t, art: cover(i, '♪'), uri: 'demo:track:' + i }));
-const DEMO_PLAYLISTS = [
-  { name: 'Cuisine du dimanche', uri: 'demo:playlist:0', count: 42 },
-  { name: 'Apéro', uri: 'demo:playlist:1', count: 27 },
-  { name: 'Jazz en cuisine', uri: 'demo:playlist:2', count: 63 },
-].map((p, i) => ({ ...p, image: cover(i + 1, '♫') }));
+  ['Sunday Morning Jazz', 0, 215], ['Ratatouille Groove', 1, 187], ['Slow Simmer', 2, 242], ['Basil & Bossa', 3, 198],
+  ['Croissant Swing', 0, 176], ['Pot-au-feu Funk', 1, 205], ['Low & Slow', 2, 231], ['Pesto Samba', 3, 189],
+].map(([title, al, sec], i) => ({
+  kind: 'track', id: 't' + i, uri: 'demo:track:' + i, name: title, title, album: al, artist: DEMO_ARTISTS[DEMO_ALBUMS[al].artist].name,
+  duration: sec * 1000, art: DEMO_ALBUMS[al].image, image: DEMO_ALBUMS[al].image, contextUri: DEMO_ALBUMS[al].uri,
+}));
+DEMO_TRACKS.forEach((t) => { t.sub = t.artist; });
+const DEMO_PLAYLISTS = [['Cuisine du dimanche', [0, 1, 2, 3, 4, 5, 6, 7]], ['Apéro', [7, 3, 1, 5]], ['Jazz en cuisine', [0, 4, 2]]]
+  .map(([name, tracks], i) => ({ kind: 'playlist', id: 'p' + i, uri: 'demo:playlist:' + i, name, tracks, sub: tracks.length + ' titres', image: cover(i + 1, '♫') }));
+const DEMO_LIKED = [3, 0, 5];
+
+function demoTracksOf(uri) {
+  const [, kind, n] = uri.split(':');
+  if (kind === 'playlist') return DEMO_PLAYLISTS[n].tracks;
+  if (kind === 'album') return DEMO_TRACKS.filter((t) => t.album === Number(n)).map((t) => Number(t.id.slice(1)));
+  if (kind === 'artist') return DEMO_TRACKS.filter((t) => DEMO_ALBUMS[t.album].artist === Number(n)).map((t) => Number(t.id.slice(1)));
+  return [];
+}
 
 function demoBackend() {
-  let i = 0;
-  let endTimer;
-  const load = (idx, playing, contextUri = state.contextUri) => {
-    i = (idx + DEMO_TRACKS.length) % DEMO_TRACKS.length;
-    const t = DEMO_TRACKS[i];
-    setState({ known: true, isPlaying: playing, title: t.title, artist: t.artist, art: t.art, position: 0, duration: t.duration, contextUri });
+  let queue = [0], pos = 0, endTimer;
+  const load = (p, playing) => {
+    pos = (p + queue.length) % queue.length;
+    const t = DEMO_TRACKS[queue[pos]];
+    setState({ known: true, isPlaying: playing, title: t.title, artist: t.artist, art: t.art, position: 0, duration: t.duration, trackUri: t.uri });
     schedule();
   };
   const schedule = () => {
     clearTimeout(endTimer);
-    if (state.isPlaying) endTimer = setTimeout(() => load(i + 1, true), state.duration - livePosition());
+    if (state.isPlaying) endTimer = setTimeout(() => load(pos + 1, true), state.duration - livePosition());
   };
-  load(0, true, DEMO_PLAYLISTS[0].uri);
+  const shuffled = (list, first) => {
+    const rest = list.filter((x) => x !== first).sort(() => Math.random() - 0.5);
+    return [first, ...rest];
+  };
+  const start = (list, contextUri, firstIdx, shuffle) => {
+    queue = shuffle ? shuffled(list, firstIdx) : list;
+    setState({ contextUri, shuffle });
+    load(queue.indexOf(firstIdx), true);
+  };
+  start(DEMO_PLAYLISTS[0].tracks, DEMO_PLAYLISTS[0].uri, 0, false);
+  const byUri = (u) => Number(u.split(':')[2]);
+  const pick = (kind, q) => {
+    const all = { playlist: DEMO_PLAYLISTS, album: DEMO_ALBUMS, artist: DEMO_ARTISTS, track: DEMO_TRACKS }[kind] || [];
+    const n = q.toLowerCase();
+    return all.filter((x) => (x.name + ' ' + (x.sub || '')).toLowerCase().includes(n));
+  };
   return {
     toggle() { setState({ isPlaying: !state.isPlaying, position: livePosition() }); schedule(); },
-    next() { load(i + 1, true); },
-    prev() { livePosition() > 3000 ? load(i, true) : load(i - 1, true); },
+    next() { load(pos + 1, true); },
+    prev() { livePosition() > 3000 ? load(pos, true) : load(pos - 1, true); },
     setVolume() {},
-    play({ context_uri, uris }) {
-      if (uris) load(DEMO_TRACKS.findIndex((t) => t.uri === uris[0]), true, null);
-      else load(DEMO_PLAYLISTS.findIndex((p) => p.uri === context_uri), true, context_uri);
+    setShuffle(on) { setState({ shuffle: on }); },
+    play({ contextUri, uris, offsetUri }, shuffle) {
+      const sh = shuffle ?? state.shuffle;
+      const list = contextUri ? demoTracksOf(contextUri) : uris.map(byUri);
+      const first = offsetUri ? byUri(offsetUri) : sh ? list[Math.floor(Math.random() * list.length)] : list[0];
+      start(list, contextUri || null, first, sh);
     },
-    playlists: () => DEMO_PLAYLISTS,
-    search: (q) => {
-      const n = q.toLowerCase();
-      return {
-        tracks: DEMO_TRACKS.filter((t) => (t.title + ' ' + t.artist).toLowerCase().includes(n))
-          .map((t) => ({ name: t.title, sub: t.artist, image: t.art, uri: t.uri })),
-        playlists: DEMO_PLAYLISTS.filter((p) => p.name.toLowerCase().includes(n))
-          .map((p) => ({ name: p.name, sub: p.count + ' titres', image: p.image, uri: p.uri })),
-        artists: [],
-      };
+    library: (kind) => (kind === 'track' ? DEMO_LIKED.map((i) => DEMO_TRACKS[i]) : pick(kind, '')),
+    search: (q, kind) => pick(kind, q),
+    detail(item) {
+      const tracks = demoTracksOf(item.uri).map((i) => DEMO_TRACKS[i]);
+      const albums = item.kind === 'artist' ? DEMO_ALBUMS.filter((a) => a.artist === byUri(item.uri)) : [];
+      return { name: item.name, sub: item.sub, image: item.image, tracks, albums };
     },
   };
 }
 
 // ==================================================================== spotify
+const artistsOf = (t) => (t.artists || (t.show ? [t.show] : [])).map((a) => a.name).join(', ');
+const img = (images, small) => (small ? images?.at(-1)?.url : images?.[0]?.url) || '';
+const asTrack = (t, album) => t && {
+  kind: 'track', id: t.id, uri: t.uri, name: t.name, sub: artistsOf(t), duration: t.duration_ms || 0,
+  image: img((t.album || album)?.images, true) || img(t.images, true), contextUri: (t.album || album)?.uri || null,
+};
+const asAlbum = (a) => a && { kind: 'album', id: a.id, uri: a.uri, name: a.name, sub: (a.artists || []).map((x) => x.name).join(', '), image: img(a.images, true) };
+const asArtist = (a) => a && { kind: 'artist', id: a.id, uri: a.uri, name: a.name, sub: 'Artiste', image: img(a.images, true) };
+// 2026 API change: playlist "tracks" became "items"; read both.
+const asPlaylist = (p) => p && {
+  kind: 'playlist', id: p.id, uri: p.uri, name: p.name, image: img(p.images),
+  sub: (p.items?.total ?? p.tracks?.total) != null ? `${p.items?.total ?? p.tracks?.total} titres` : 'Playlist',
+};
+
 function spotifyBackend(onError) {
   let token = null, tokenExp = 0, deviceId = null, sdkPlayer = null;
 
@@ -107,18 +155,30 @@ function spotifyBackend(onError) {
     });
     if (r.status === 204) return null;
     const body = await r.json().catch(() => null);
-    if (!r.ok) throw new Error(body?.error?.message || 'Spotify HTTP ' + r.status);
+    if (!r.ok) {
+      const err = new Error(body?.error?.message || 'Spotify HTTP ' + r.status);
+      err.status = r.status;
+      throw err;
+    }
     return body;
+  }
+  // Page sizes were lowered for some endpoints in 2026: ask for 50, retry with 10.
+  async function page(path, limit = 50) {
+    const sep = path.includes('?') ? '&' : '?';
+    try { return await web(`${path}${sep}limit=${limit}`); } catch (e) {
+      if (e.status === 400 && limit > 10) return web(`${path}${sep}limit=10`);
+      throw e;
+    }
   }
 
   function fromApi(p) {               // GET /me/player → our state
     if (!p || !p.item) return setState({ known: false, isPlaying: false });
     const t = p.item;
     setState({
-      known: true, isPlaying: p.is_playing, title: t.name,
-      artist: (t.artists || t.show && [t.show] || []).map((a) => a.name).join(', '),
+      known: true, isPlaying: p.is_playing, title: t.name, artist: artistsOf(t),
       art: t.album?.images?.[0]?.url || t.images?.[0]?.url || '',
       position: p.progress_ms || 0, duration: t.duration_ms || 0, contextUri: p.context?.uri || null,
+      trackUri: t.uri, shuffle: !!p.shuffle_state,
     });
   }
 
@@ -143,6 +203,7 @@ function spotifyBackend(onError) {
       setState({
         known: true, isPlaying: !s.paused, title: t.name, artist: t.artists.map((a) => a.name).join(', '),
         art: t.album.images[0]?.url || '', position: s.position, duration: s.duration, contextUri: s.context?.uri || null,
+        trackUri: t.uri, shuffle: !!s.shuffle,
       });
     });
     for (const ev of ['initialization_error', 'authentication_error', 'account_error']) {
@@ -159,33 +220,71 @@ function spotifyBackend(onError) {
 
   const unlock = () => sdkPlayer?.activateElement?.();   // autoplay on a real tap
   const cmd = async (fn) => { try { unlock(); await fn(); refreshSoon(); } catch (e) { onError(e); } };
+  const dev = (sep) => (deviceId ? sep + 'device_id=' + deviceId : '');
+  const shuffleCall = (on) => web(`/me/player/shuffle?state=${on}${dev('&')}`, { method: 'PUT' });
 
   return {
     toggle: () => cmd(() => web(state.isPlaying ? '/me/player/pause' : '/me/player/play', { method: 'PUT' })),
     next: () => cmd(() => web('/me/player/next', { method: 'POST' })),
     prev: () => cmd(() => web('/me/player/previous', { method: 'POST' })),
     setVolume: (pct) => cmd(() => web('/me/player/volume?volume_percent=' + Math.round(pct), { method: 'PUT' })),
-    play: (body) => cmd(() => web('/me/player/play' + (deviceId ? '?device_id=' + deviceId : ''), {
-      method: 'PUT', body: JSON.stringify(body),
-    })),
-    async playlists() {
-      const r = await web('/me/playlists?limit=50');
-      // 2026 API change: playlist "tracks" became "items"; read both.
-      return (r.items || []).filter(Boolean).map((p) => ({
-        name: p.name, uri: p.uri, image: p.images?.[0]?.url, count: p.items?.total ?? p.tracks?.total ?? 0,
-      }));
+    setShuffle: (on) => cmd(async () => { await shuffleCall(on); setState({ shuffle: on }); }),
+    play: ({ contextUri, uris, offsetUri, total }, shuffle) => cmd(async () => {
+      const body = contextUri ? { context_uri: contextUri } : { uris };
+      if (offsetUri) body.offset = { uri: offsetUri };
+      // Shuffled start: a random first track (artist contexts take no offset).
+      else if (shuffle && total > 1 && !contextUri?.includes(':artist:')) body.offset = { position: Math.floor(Math.random() * total) };
+      let late = false;                       // no active device yet: set the mode after starting
+      if (shuffle !== undefined) await shuffleCall(shuffle).catch(() => { late = true; });
+      await web('/me/player/play' + dev('?'), { method: 'PUT', body: JSON.stringify(body) });
+      if (late) await shuffleCall(shuffle).catch(() => {});
+      if (shuffle !== undefined) setState({ shuffle });
+    }),
+    async library(kind) {
+      if (kind === 'playlist') return ((await page('/me/playlists')).items || []).map(asPlaylist).filter(Boolean);
+      if (kind === 'album') return ((await page('/me/albums')).items || []).map((x) => asAlbum(x.album)).filter(Boolean);
+      if (kind === 'track') return ((await page('/me/tracks')).items || []).map((x) => asTrack(x.track)).filter(Boolean);
+      const r = await page('/me/following?type=artist');
+      return (r.artists?.items || []).map(asArtist).filter(Boolean);
     },
-    async search(q) {
+    async search(q, kind) {
       // Search is capped at 10 results per type since February 2026.
-      const r = await web('/search?type=track,playlist,artist&limit=10&q=' + encodeURIComponent(q));
-      return {
-        tracks: (r.tracks?.items || []).filter(Boolean).map((t) => ({
-          name: t.name, sub: t.artists.map((a) => a.name).join(', '), image: t.album.images.at(-1)?.url, uri: t.uri })),
-        playlists: (r.playlists?.items || []).filter(Boolean).map((p) => ({
-          name: p.name, sub: 'Playlist', image: p.images?.[0]?.url, uri: p.uri })),
-        artists: (r.artists?.items || []).filter(Boolean).map((a) => ({
-          name: a.name, sub: 'Artiste', image: a.images?.at(-1)?.url, uri: a.uri })),
-      };
+      const r = await web(`/search?type=${kind}&limit=10&q=${encodeURIComponent(q)}`);
+      const items = r[kind + 's']?.items || [];
+      return items.map({ playlist: asPlaylist, album: asAlbum, artist: asArtist, track: (t) => asTrack(t) }[kind]).filter(Boolean);
+    },
+    async detail(item) {
+      if (item.kind === 'album') {
+        const a = await web(`/albums/${item.id}`);
+        let tracks = (a.tracks?.items || []).map((t) => asTrack(t, a));
+        let next = a.tracks?.next;
+        while (next && tracks.length < 200) {
+          const more = await web(next.replace('https://api.spotify.com/v1', ''));
+          tracks = tracks.concat((more.items || []).map((t) => asTrack(t, a)));
+          next = more.next;
+        }
+        return { name: a.name, sub: asAlbum(a).sub, image: img(a.images), tracks };
+      }
+      if (item.kind === 'playlist') {
+        let r;
+        try { r = await page(`/playlists/${item.id}/items`); }
+        catch (e) { if (e.status !== 404) throw e; r = await page(`/playlists/${item.id}/tracks`); }
+        let rows = r.items || [];
+        let next = r.next;
+        while (next && rows.length < 300) {
+          const more = await web(next.replace('https://api.spotify.com/v1', ''));
+          rows = rows.concat(more.items || []);
+          next = more.next;
+        }
+        const tracks = rows.map((x) => asTrack(x.item || x.track)).filter((t) => t && t.uri && !t.uri.startsWith('spotify:local:'));
+        return { name: item.name, sub: item.sub, image: item.image, tracks };
+      }
+      // Artist: their popular tracks when the API still gives them, and their albums.
+      const [top, albums] = await Promise.all([
+        web(`/artists/${item.id}/top-tracks?market=from_token`).then((r) => r.tracks || []).catch(() => []),
+        page(`/artists/${item.id}/albums?include_groups=album,single`, 20).then((r) => r.items || []).catch(() => []),
+      ]);
+      return { name: item.name, sub: 'Artiste', image: item.image, tracks: top.map((t) => asTrack(t)), albums: albums.map(asAlbum) };
     },
   };
 }
@@ -203,6 +302,7 @@ export async function initPlayer({ onError }) {
   if (!cfg.spotify) { status = 'unconfigured'; return status; }
   const st = await (await fetch('/api/spotify/status')).json().catch(() => ({}));
   if (!st.logged_in) { status = 'disconnected'; return status; }
+  missingScopes = st.missing_scopes || [];
   status = 'connected';
   backend = spotifyBackend((e) => {
     if (e.message === 'not_logged_in') { status = 'disconnected'; listeners.forEach((fn) => fn(getState())); }

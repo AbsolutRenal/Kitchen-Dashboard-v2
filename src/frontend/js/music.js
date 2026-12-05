@@ -1,12 +1,37 @@
 // Music tab (spec 5.5) and the shared play controls (Music tab + mini player).
+//
+// The list below the player shows one kind of thing at a time, picked with
+// the chips: Playlists, Albums, Artistes, Titres. Empty search field: the
+// user's own (« Mes … »). Text in the field: a Spotify search of that kind.
+// Tapping a playlist, album or artist opens its track list, it does not play.
+// Only a tapped track plays, inside the playlist / album it was tapped in.
+// « ▶ Lecture » and « ⤮ Aléatoire » start the whole list in order or shuffled.
 import { $, el, thumb, toast, fmtTime } from './util.js';
 import * as player from './player.js';
 import * as nav from './nav.js';
 
 const PLAY = 'M8 5v14l11-7z';
 const PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z';
-let playlistsCache = null;
+const EMOJI = { playlist: '♫', album: '◉', artist: '🎤', track: '♪' };
+const MINE = { playlist: 'Mes playlists', album: 'Mes albums', artist: 'Mes artistes', track: 'Mes titres likés' };
+const NAMES = { playlist: 'Playlists', album: 'Albums', artist: 'Artistes', track: 'Titres' };
+const SCOPE = { album: 'user-library-read', track: 'user-library-read', artist: 'user-follow-read' };
+const CACHE_MS = 5 * 60_000;
+
+let kind = 'playlist';
+let query = '';
+const views = [];          // detail pages open, the last one on screen
+const cache = new Map();   // key → { at, data }
 let searchTimer;
+let renders = 0;           // drops answers of a list that is no longer on screen
+
+async function cached(key, fn) {
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+  const data = await fn();
+  cache.set(key, { at: Date.now(), data });
+  return data;
+}
 
 function renderState(s) {
   for (const p of document.querySelectorAll('.play-path')) p.setAttribute('d', s.isPlaying ? PAUSE : PLAY);
@@ -21,87 +46,184 @@ function renderState(s) {
   $('now-artist').textContent = s.known ? s.artist : 'Choisis une playlist ci-dessous';
   $('mini-title').textContent = s.title;
   $('mini-artist').textContent = s.artist;
+  $('now-shuffle').classList.toggle('on', !!s.shuffle);
+  $('now-shuffle').setAttribute('aria-pressed', String(!!s.shuffle));
   for (const row of document.querySelectorAll('#music-list .row')) {
-    row.classList.toggle('current', !!s.contextUri && row.dataset.uri === s.contextUri);
+    const uri = row.dataset.uri;
+    row.classList.toggle('current', !!uri && (uri === s.contextUri || uri === s.trackUri));
   }
 }
 
-function row({ name, sub, image, uri }, emoji, onTap) {
+// ------------------------------------------------------------------ rows
+function row(item, onTap, { num } = {}) {
+  const lead = num != null
+    ? el('div', { class: 'num', textContent: String(num) })
+    : thumb(item.image, EMOJI[item.kind] || '♪');
   const r = el('button', { type: 'button', class: 'row' },
-    thumb(image, emoji),
-    el('div', { class: 'txt' }, el('div', { class: 't', textContent: name }), el('div', { class: 'meta', textContent: sub || '' })));
-  r.dataset.uri = uri;
+    lead,
+    el('div', { class: 'txt' }, el('div', { class: 't', textContent: item.name }), el('div', { class: 'meta', textContent: item.sub || '' })),
+    item.kind === 'track' && item.duration ? el('div', { class: 'dur', textContent: fmtTime(item.duration) }) : null,
+    item.kind !== 'track' ? el('div', { class: 'chev', textContent: '›' }) : null);
+  r.dataset.uri = item.uri;
+  r.dataset.kind = item.kind;
   r.addEventListener('click', onTap);
   return r;
 }
+
+const section = (text) => el('div', { class: 'label in-list', textContent: text });
 
 function showMessage(...content) {
   $('music-list').replaceChildren(el('div', { class: 'connect' }, ...content));
 }
 
-async function showPlaylists() {
-  $('music-label').textContent = 'Vos playlists';
+function loginLink(text) {
+  return location.hostname === '127.0.0.1'
+    ? el('a', { href: '/api/spotify/login', textContent: text })
+    : 'Ouvre le dashboard sur http://127.0.0.1:5000 pour te connecter (Spotify refuse « localhost »).';
+}
+
+function showError(prefix, e) {
+  if (e.status === 401 || e.status === 403) {
+    return showMessage('Spotify refuse l’accès à cette liste.', el('br'),
+      'Reconnecte Spotify pour donner les nouvelles autorisations :', el('br'), loginLink('→ Se reconnecter à Spotify'));
+  }
+  showMessage(prefix + ' : ' + e.message);
+}
+
+/** Tracks tapped in a list of tracks (search results, liked tracks). */
+function playTrack(t, list) {
+  if (list) return player.play({ uris: list.map((x) => x.uri), offsetUri: t.uri });
+  if (t.contextUri) return player.play({ contextUri: t.contextUri, offsetUri: t.uri });   // continues with its album
+  return player.play({ uris: [t.uri] });
+}
+
+// ------------------------------------------------------------------ list view
+function setMode(detail) {
+  $('music-bar').hidden = detail;
+  $('music-detail-head').hidden = !detail;
+}
+
+async function showList() {
+  const ticket = ++renders;
+  setMode(false);
+  for (const b of document.querySelectorAll('#music-kinds button')) b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
+  const q = query.trim();
+  $('music-label').textContent = q ? `${NAMES[kind]} · « ${q} »` : MINE[kind];
+
   if (player.status === 'unconfigured') {
     return showMessage('Spotify n’est pas configuré sur cet appareil.', el('br'),
       'Ajoute les clés dans le fichier .env (voir INSTALL.md).');
   }
   if (player.status === 'disconnected') {
-    const onLoopback = location.hostname === '127.0.0.1';
-    return showMessage('Spotify n’est pas connecté.', el('br'),
-      onLoopback
-        ? el('a', { href: '/api/spotify/login', textContent: '→ Se connecter à Spotify' })
-        : 'Ouvre le dashboard sur http://127.0.0.1:5000 pour te connecter (Spotify refuse « localhost »).');
+    return showMessage('Spotify n’est pas connecté.', el('br'), loginLink('→ Se connecter à Spotify'));
   }
+  if (!q && player.missingScopes.includes(SCOPE[kind])) {
+    return showMessage(`Pour afficher ${MINE[kind].toLowerCase()}, Spotify demande une nouvelle autorisation.`, el('br'),
+      loginLink('→ Se reconnecter à Spotify'));
+  }
+  if (!$('music-list').querySelector('.row')) showMessage('Chargement…');
+  let items;
   try {
-    playlistsCache ??= await player.playlists();
-    if (!playlistsCache.length) return showMessage('Aucune playlist dans ce compte.');
-    $('music-list').replaceChildren(...playlistsCache.map((p) =>
-      row({ ...p, sub: `${p.count} titres` }, '♫', () => player.playContext(p.uri))));
-    renderState(player.getState());
+    items = q ? await cached(`s:${kind}:${q.toLowerCase()}`, () => player.search(q, kind))
+      : await cached(`l:${kind}`, () => player.library(kind));
   } catch (e) {
-    showMessage('Playlists indisponibles : ' + e.message);
+    if (ticket === renders) showError(q ? 'Recherche impossible' : 'Liste indisponible', e);
+    return;
   }
+  if (ticket !== renders) return;
+  if (!items.length) return showMessage(q ? 'Aucun résultat.' : `Rien dans ${MINE[kind].toLowerCase()}.`);
+  const likedList = !q && kind === 'track' ? items : null;
+  $('music-list').replaceChildren(...items.map((it) => row(it,
+    it.kind === 'track' ? () => playTrack(it, likedList) : () => openDetail(it))));
+  $('music-list').scrollTop = 0;
+  renderState(player.getState());
 }
 
-async function runSearch(q) {
-  if (!q.trim()) return showPlaylists();
-  $('music-label').textContent = `Résultats pour « ${q.trim()} »`;
-  try {
-    const r = await player.search(q.trim());
-    const rows = [
-      ...r.tracks.map((t) => row(t, '♪', () => player.playUris([t.uri]))),
-      ...r.playlists.map((p) => row(p, '♫', () => player.playContext(p.uri))),
-      ...r.artists.map((a) => row(a, '🎤', () => player.playContext(a.uri))),
-    ];
-    if (rows.length) $('music-list').replaceChildren(...rows);
-    else showMessage('Aucun résultat.');
-  } catch (e) {
-    showMessage('Recherche impossible : ' + e.message);
-  }
+// ------------------------------------------------------------------ detail view
+function openDetail(item) {
+  views.push(item);
+  showDetail();
 }
 
+async function showDetail() {
+  const ticket = ++renders;
+  const item = views.at(-1);
+  setMode(true);
+  $('detail-title').textContent = item.name;
+  $('detail-sub').textContent = item.sub || '';
+  $('music-label').textContent = { playlist: 'Playlist', album: 'Album', artist: 'Artiste' }[item.kind];
+  showMessage('Chargement…');
+  let d;
+  try {
+    d = await cached('d:' + item.uri, () => player.detail(item));
+  } catch (e) {
+    if (ticket === renders) showError('Contenu indisponible', e);
+    return;
+  }
+  if (ticket !== renders) return;
+  item.total = d.tracks.length;
+  const n = d.tracks.length;
+  $('music-label').textContent = item.kind === 'artist'
+    ? 'Artiste'
+    : `${{ playlist: 'Playlist', album: 'Album' }[item.kind]} · ${n} titre${n > 1 ? 's' : ''}`;
+  const inArtist = item.kind === 'artist';
+  const tap = (t) => () => (inArtist
+    ? player.play({ uris: d.tracks.map((x) => x.uri), offsetUri: t.uri })
+    : player.play({ contextUri: item.uri, offsetUri: t.uri }));
+  const rows = d.tracks.map((t, i) => (item.kind === 'album' ? row(t, tap(t), { num: i + 1 }) : row(t, tap(t))));
+  const albums = (d.albums || []).map((a) => row(a, () => openDetail(a)));
+  const content = inArtist
+    ? [rows.length ? section('Titres populaires') : null, ...rows, albums.length ? section('Albums') : null, ...albums].filter(Boolean)
+    : rows;
+  if (!content.length) showMessage('Aucun titre lisible ici.');
+  else $('music-list').replaceChildren(...content);
+  $('music-list').scrollTop = 0;
+  renderState(player.getState());
+}
+
+function back() {
+  views.pop();
+  return views.length ? showDetail() : showList();
+}
+
+function playAll(shuffle) {
+  const item = views.at(-1);
+  if (item) player.play({ contextUri: item.uri, total: item.total }, { shuffle });
+}
+
+const refresh = () => (views.length ? showDetail() : showList());
+
+// ------------------------------------------------------------------ init
 export function initMusic() {
-  // Same buttons in the Music tab and in the mini player.
+  // Same buttons in the Music tab and in the mini player (no shuffle in the mini player).
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-action]');
     if (!b) return;
-    ({ toggle: player.toggle, next: player.next, prev: player.prev })[b.dataset.action]?.();
+    ({
+      toggle: player.toggle, next: player.next, prev: player.prev,
+      shuffle: () => player.setShuffle(!player.getState().shuffle),
+    })[b.dataset.action]?.();
   });
   $('volume').addEventListener('change', (e) => player.setVolume(Number(e.target.value)));
+  for (const b of document.querySelectorAll('#music-kinds button')) {
+    b.addEventListener('click', () => { clearTimeout(searchTimer); kind = b.dataset.kind; query = $('music-q').value; showList(); });
+  }
   $('music-q').addEventListener('input', (e) => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => runSearch(e.target.value), 500);
+    searchTimer = setTimeout(() => { query = e.target.value; showList(); }, 500);
   });
-  $('music-q').addEventListener('keyboard-go', (e) => { clearTimeout(searchTimer); runSearch(e.target.value); });
+  $('music-q').addEventListener('keyboard-go', (e) => { clearTimeout(searchTimer); query = e.target.value; showList(); });
+  $('music-back').addEventListener('click', back);
+  $('detail-play').addEventListener('click', () => playAll(false));
+  $('detail-shuffle').addEventListener('click', () => playAll(true));
   player.subscribe(renderState);
-  nav.onChange(({ tab }) => { if (tab === 'music' && !$('music-q').value) showPlaylists(); });
-  if (nav.currentTab() === 'music') showPlaylists();
+  nav.onChange(({ tab }) => { if (tab === 'music') refresh(); });
 }
 
 export function playerError(e) {
-  if (e.message === 'not_logged_in') { playlistsCache = null; if (nav.currentTab() === 'music') showPlaylists(); return; }
+  if (e.message === 'not_logged_in') { cache.clear(); if (nav.currentTab() === 'music') refresh(); return; }
   if (/no active device|NO_ACTIVE_DEVICE|Player command failed/i.test(e.message)) {
-    toast('Aucun appareil Spotify actif : lance une playlist depuis l’onglet Musique');
+    toast('Aucun appareil Spotify actif : ouvre Spotify sur un appareil, puis relance');
   } else {
     toast('Spotify : ' + e.message);
   }

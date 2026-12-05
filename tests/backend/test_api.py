@@ -84,6 +84,16 @@ def test_spotify_token_is_read_from_v1_token_file(client, tmp_path):
     assert client.get("/api/spotify/token").json["access_token"] == "abc"
 
 
+def test_spotify_status_lists_scopes_a_v1_login_lacks(client, tmp_path):
+    import time
+    (tmp_path / "spotify_tokens.json").write_text(json.dumps(
+        {"access_token": "abc", "refresh_token": "r", "expires_at": int(time.time()) + 3600,
+         "scope": "streaming user-read-email playlist-read-private"}))
+    st = client.get("/api/spotify/status").json
+    assert st["logged_in"] is True
+    assert {"user-library-read", "user-follow-read"} <= set(st["missing_scopes"])
+
+
 def test_frontend_is_served_without_cache(client):
     r = client.get("/")
     assert r.status_code == 200 and b"Kitchen Dashboard" in r.data

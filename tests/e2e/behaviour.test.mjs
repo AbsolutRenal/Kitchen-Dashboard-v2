@@ -286,21 +286,102 @@ await test('page without recipe data opens in reader mode', async () => {
   assert.match(await p.textContent('.reader'), /4 pommes golden/);
 });
 
+await test('a recipe link typed in the home search opens the recipe (Journal des Femmes, not searched)', async () => {
+  const p = await newPage();
+  await p.fill('#home-q', 'http://127.0.0.1:8765/r/journaldesfemmes.html');
+  await p.tap('#home-search .btn-accent');
+  await p.waitForSelector('#page-recipe.active .recipe', { timeout: 8000 });
+  assert.ok((await p.textContent('#recipe-title')).length > 3);
+  assert.ok(await p.locator('.ing li').count() > 2);
+  assert.ok(await p.locator('.steps li').count() > 2);
+  assert.equal(await p.isVisible('#page-results'), false, 'no results page for a link');
+});
+
 // ------------------------------------------------------------ music
-await test('Music tab: playlists, tap plays it and marks it current; controls; search', async () => {
+const rowTexts = (p) => p.locator('#music-list .row .t').allTextContents();
+
+await test('Music tab: Mes playlists by default; tapping a playlist opens its tracks and plays nothing', async () => {
   const p = await newPage();
   await p.tap('.tab[data-tab=music]');
   await p.waitForSelector('#music-list .row');
+  assert.equal(await p.textContent('#music-label'), 'Mes playlists');
   assert.equal(await p.locator('#music-list .row').count(), 3);
-  await p.locator('#music-list .row').nth(1).tap();
-  assert.equal(await p.locator('#music-list .row.current .t').textContent(), 'Apéro');
-  const first = await p.textContent('#now-title');
+  const before = await p.textContent('#now-title');
+  await p.locator('#music-list .row', { hasText: 'Apéro' }).tap();
+  await p.waitForSelector('#music-detail-head:not([hidden])');
+  assert.equal(await p.textContent('#detail-title'), 'Apéro');
+  assert.equal(await p.textContent('#music-label'), 'Playlist · 4 titres');
+  assert.deepEqual(await rowTexts(p), ['Pesto Samba', 'Basil & Bossa', 'Ratatouille Groove', 'Pot-au-feu Funk']);
+  assert.equal(await p.textContent('#now-title'), before, 'opening a playlist does not play it');
+  assert.equal(await p.isVisible('#music-q'), false, 'search bar replaced by the playlist header');
+  await p.tap('#music-back');
+  assert.equal(await p.textContent('#music-label'), 'Mes playlists');
+});
+
+await test('Music tab: a tapped track plays inside the playlist it was tapped in; Lecture plays it in order', async () => {
+  const p = await newPage();
+  await p.tap('.tab[data-tab=music]');
+  await p.locator('#music-list .row', { hasText: 'Apéro' }).tap();
+  await p.locator('#music-list .row', { hasText: 'Ratatouille Groove' }).tap();
+  assert.equal(await p.textContent('#now-title'), 'Ratatouille Groove');
+  assert.equal(await p.textContent('#music-list .row.current .t'), 'Ratatouille Groove');
   await p.tap('#now [data-action=next]');
-  assert.notEqual(await p.textContent('#now-title'), first);
+  assert.equal(await p.textContent('#now-title'), 'Pot-au-feu Funk', 'the playlist goes on after the tapped track');
+  await p.tap('#detail-play');
+  assert.equal(await p.textContent('#now-title'), 'Pesto Samba', 'Lecture starts at the first track');
+  assert.equal(await p.getAttribute('#now-shuffle', 'aria-pressed'), 'false');
+});
+
+await test('Music tab: Aléatoire starts the playlist shuffled; shuffle is in the Music tab, not in the mini player', async () => {
+  const p = await newPage();
+  await p.tap('.tab[data-tab=music]');
+  await p.locator('#music-list .row', { hasText: 'Cuisine du dimanche' }).tap();
+  await p.tap('#detail-shuffle');
+  assert.equal(await p.getAttribute('#now-shuffle', 'aria-pressed'), 'true');
+  const order = [await p.textContent('#now-title')];
+  for (let i = 0; i < 7; i++) { await p.tap('#now [data-action=next]'); order.push(await p.textContent('#now-title')); }
+  assert.equal(new Set(order).size, 8, 'every track once');
+  assert.equal(await p.locator('#mini [data-action=shuffle]').count(), 0);
+  await p.tap('#now-shuffle');
+  assert.equal(await p.getAttribute('#now-shuffle', 'aria-pressed'), 'false');
+});
+
+await test('Music tab: Albums, Artistes, Titres chips show mine; an artist opens tracks and albums; Retour goes back step by step', async () => {
+  const p = await newPage();
+  await p.tap('.tab[data-tab=music]');
+  await p.tap('#music-kinds [data-kind=album]');
+  assert.equal(await p.textContent('#music-label'), 'Mes albums');
+  assert.equal(await p.locator('#music-list .row').count(), 4);
+  await p.tap('#music-kinds [data-kind=track]');
+  assert.equal(await p.textContent('#music-label'), 'Mes titres likés');
+  assert.deepEqual(await rowTexts(p), ['Basil & Bossa', 'Sunday Morning Jazz', 'Pot-au-feu Funk']);
+  await p.tap('#music-kinds [data-kind=artist]');
+  assert.equal(await p.textContent('#music-label'), 'Mes artistes');
+  await p.locator('#music-list .row', { hasText: 'Café Quartet' }).tap();
+  assert.deepEqual(await p.locator('#music-list .label').allTextContents(), ['Titres populaires', 'Albums']);
+  await p.locator('#music-list .row', { hasText: 'Brunch Sessions' }).tap();
+  assert.equal(await p.textContent('#detail-title'), 'Brunch Sessions');
+  assert.deepEqual(await p.locator('#music-list .num').allTextContents(), ['1', '2']);
+  await p.tap('#music-back');
+  assert.equal(await p.textContent('#detail-title'), 'Café Quartet');
+  await p.tap('#music-back');
+  assert.equal(await p.textContent('#music-label'), 'Mes artistes');
+});
+
+await test('Music tab: search by kind (Titres / Playlists); a track found plays at once', async () => {
+  const p = await newPage();
+  await p.tap('.tab[data-tab=music]');
+  await p.tap('#music-kinds [data-kind=track]');
   await p.fill('#music-q', 'basil');
   await p.dispatchEvent('#music-q', 'keyboard-go');
-  await p.waitForFunction(() => document.querySelector('#music-list .row .t')?.textContent === 'Basil & Bossa');
-  assert.match(await p.textContent('#music-label'), /basil/);
+  await p.waitForFunction(() => document.getElementById('music-label').textContent === 'Titres · « basil »');
+  assert.deepEqual(await rowTexts(p), ['Basil & Bossa']);
+  await p.locator('#music-list .row').first().tap();
+  assert.equal(await p.textContent('#now-title'), 'Basil & Bossa');
+  await p.fill('#music-q', 'apéro');
+  await p.tap('#music-kinds [data-kind=playlist]');
+  await p.waitForFunction(() => document.getElementById('music-label').textContent === 'Playlists · « apéro »');
+  assert.deepEqual(await rowTexts(p), ['Apéro']);
 });
 
 await test('Music tab without Spotify explains what to do (no crash)', async () => {

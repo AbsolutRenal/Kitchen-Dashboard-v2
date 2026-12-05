@@ -23,8 +23,8 @@ Details, Spotify and the Pi: see [INSTALL.md](INSTALL.md).
 |---|---|
 | 1. Risk prototypes | Recipes: validated by the user on the Mac. Spotify sound on the Pi: to test |
 | 2. 800×480 mockup | Replaced by the real app, reviewed directly (user's choice) |
-| 3. Foundation: backend, favourites, navigation, keyboard, bubble + mini player, behaviour tests | **Done**, 21 behaviour tests + 15 backend tests |
-| 4. Full Spotify (incl. search), local recipes, AI suggestions, timers | Spotify and local recipes done, to test on the Pi; AI suggestions and timers to do |
+| 3. Foundation: backend, favourites, navigation, keyboard, bubble + mini player, behaviour tests | **Done**, 27 behaviour tests + 17 backend tests |
+| 4. Full Spotify (search by kind, my playlists / albums / artists / liked tracks, track lists, play in order or shuffled), local recipes, AI suggestions, timers | Spotify and local recipes done, to test on the Pi; AI suggestions and timers to do |
 | 5. Kiosk install, fixed deploy hook, V1 → V2 migration script | Done, tested on a fake Pi; to run on the real Pi |
 | 6. Leap Motion | Later |
 

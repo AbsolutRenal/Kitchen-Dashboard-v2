@@ -22,10 +22,23 @@ function card({ title, image, source, time, tag, emoji }, onTap) {
 }
 
 // ---------------------------------------------------------------- search
+/** A recipe link typed or pasted in the search field (« https:// » optional),
+ *  for sites we do not search, such as Journal des Femmes (its robots.txt
+ *  forbids automated searches, its recipe pages are fine). */
+export function recipeLink(text) {
+  const t = text.trim();
+  if (/\s/.test(t)) return null;
+  const m = t.match(/^(https?:\/\/)?((?:[\w-]+\.)+[a-z]{2,}|(?:\d{1,3}\.){3}\d{1,3})(:\d+)?(\/\S*)$/i);
+  if (!m || m[4].length < 2) return null;
+  return (m[1] || 'https://').toLowerCase() + m[2].toLowerCase() + (m[3] || '') + m[4];
+}
+
 async function search(query) {
   const q = query.trim();
   if (!q) return;
   keyboard.close();
+  const link = recipeLink(q);
+  if (link) return openRecipe({ url: link, title: '' });
   $('results-title').textContent = `« ${q} »`;
   $('results-grid').replaceChildren();
   $('results-status').hidden = false;

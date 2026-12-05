@@ -18,6 +18,10 @@ SCOPES = " ".join([
     "streaming", "user-read-email", "user-read-private", "user-read-playback-state",
     "user-modify-playback-state", "user-read-currently-playing",
     "playlist-read-private", "playlist-read-collaborative",
+    # V2: « Mes albums », « Mes titres », « Mes artistes » in the Music tab.
+    # A V1 login lacks them: /status lists them in missing_scopes and the
+    # Music tab offers to log in again.
+    "user-library-read", "user-follow-read",
 ])
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 
@@ -42,7 +46,12 @@ def _auth_header() -> str:
 @bp.get("/status")
 def status():
     s = config.spotify_settings()
-    return jsonify(configured=bool(s["client_id"] and s["client_secret"]), logged_in=_load() is not None)
+    tokens = _load()
+    body = {"configured": bool(s["client_id"] and s["client_secret"]), "logged_in": tokens is not None}
+    if tokens and tokens.get("scope") is not None:
+        granted = set(tokens["scope"].split())
+        body["missing_scopes"] = [x for x in SCOPES.split() if x not in granted]
+    return jsonify(body)
 
 
 @bp.get("/login")
@@ -86,6 +95,8 @@ def token():
         fresh = resp.json()
         tokens["access_token"] = fresh["access_token"]
         tokens["expires_at"] = int(time.time()) + int(fresh.get("expires_in", 3600))
+        if fresh.get("scope") is not None:
+            tokens["scope"] = fresh["scope"]
         if fresh.get("refresh_token"):
             tokens["refresh_token"] = fresh["refresh_token"]
         _save(tokens)
