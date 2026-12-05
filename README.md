@@ -1,42 +1,230 @@
-# Kitchen Dashboard V2
+# Kitchen Dashboard
 
-Full-screen touch web app for a Raspberry Pi 4 with a 800×480 screen, on the
-kitchen wall: search recipes and read them as clean text, save them, and
-control Spotify. V2 is a rewrite of V1 that keeps its design, its behaviour
-rules (C1 to C21) and its configuration (`.env` names, port 5000, Spotify
-redirect URI `http://127.0.0.1:5000/api/spotify/callback`, `data/`, Pi paths
-and services), so it can replace V1 on the Pi without reconfiguring anything.
+A touch dashboard for the kitchen wall: a Raspberry Pi 4 with an 800×480
+screen that finds recipes and shows them as clean text, walks you through
+them step by step with timers, keeps the recipes you like, and plays your
+Spotify music. Everything runs on the Pi itself, in a calm "zen" design made
+of blocks.
 
-UI text is in French; code and docs are in English.
+![Home](docs/screenshots/01-home.jpg)
 
-## Try it
+The interface is in French, because it lives in a French kitchen. Code and
+docs are in English. All the screenshots below come from the real app in demo
+mode (`bash scripts/screenshots.sh`), at the screen's real size.
+
+---
+
+# What it does
+
+## The home board
+
+The home screen is a board of blocks rather than a menu. The clock, the date
+and a greeting ("Bonjour" or "Bonsoir" depending on the time) sit on the left.
+The right-hand side has the recipe search, a block that brings you back to
+your recipe, the music player and the next timer. There is no tab bar: you tap
+a block to open its screen, and every screen has a « ← » button that says
+where it goes back to. Deeper screens also get a round 🏠 button that goes
+straight home.
+
+| While cooking | |
+|---|---|
+| ![Home with a recipe in progress](docs/screenshots/06-home-resume.jpg) | While you cook, the middle block says **« Reprendre · étape 8 sur 11 »** and takes you back to the exact step. The timer block shows the timer that ends next, with its ring. The player block controls the music without leaving the home. |
+
+## Finding a recipe
+
+Type a dish with the on-screen AZERTY keyboard. It has French accents on a
+long press and pushes the screen up so the field is never hidden. A round ✕
+empties any search field. The dashboard searches recipe sites (Marmiton,
+750g) on the Pi and lists what it finds. You can also **paste a recipe's
+link** from any site, such as Journal des Femmes or CuisineAZ, and it opens
+inside the dashboard the same way.
+
+| Keyboard | Results |
+|---|---|
+| ![On-screen keyboard](docs/screenshots/02-keyboard.jpg) | ![Search results](docs/screenshots/03-results.jpg) |
+
+## Reading a recipe
+
+A recipe always opens **inside the dashboard, as clean text**: no web page,
+no ads, no cookie banner. The left column has the photo, the times, a
+servings stepper that **rescales every quantity** (with ½, ¼ and ⅓ where it
+reads better), « Garder » to save it and « Cuisiner » to start cooking. You
+tap an ingredient to tick it off. That column scrolls under the buttons and
+the music strip, behind a soft blur.
+
+![Recipe sheet](docs/screenshots/04-recipe.jpg)
+
+## Cooking mode, step by step
+
+« Cuisiner → » shows **one step at a time** in large type you can read from
+across the kitchen. The bar at the top shows where you are. When a step gives
+a duration ("45 minutes"), the duration is highlighted and the timer card
+offers to start it in one tap. Steps without a duration offer 5, 10 and 20 min
+quick timers. Under the text you see the ingredients this step needs. The
+screen stays on while you cook, and you can leave and come back to the same
+step from the home.
+
+![Cooking mode](docs/screenshots/05-cooking.jpg)
+
+## Timers
+
+Several timers can run at once: those started from a recipe step, and your
+own (1, 5, 10 or 30 min, or any length with the stepper). Each one can be
+paused, given one more minute, or removed. When one ends, it **rings** and a
+card stays on top of every screen until you tap « Arrêter », or « +1 min » if
+it needs a bit longer. Timers survive a page reload.
+
+| Timers | Alarm |
+|---|---|
+| ![Timers](docs/screenshots/07-timers.jpg) | ![Alarm](docs/screenshots/08-alarm.jpg) |
+
+## My recipes (« Mon carnet »)
+
+Saved recipes are stored on the Pi, with their full text, so they open
+instantly and still work if the site changes or goes away. You can filter by
+name or by source.
+
+![My recipes](docs/screenshots/09-carnet.jpg)
+
+## Music
+
+The dashboard is a Spotify Connect device (Spotify Premium is needed). It can
+also drive Spotify playing on another device, such as your phone. The Music
+screen shows what is playing, with:
+
+- play, pause, next and previous, plus **shuffle**;
+- a volume slider that follows your finger live;
+- **♥** to add the playing song to your liked songs, or remove it.
+
+Below that, you can browse **your** playlists, albums, followed artists or
+liked songs, or search all of Spotify by kind. Opening a playlist or an album
+lists its songs without playing anything yet. « Lecture » plays it in order,
+« Aléatoire » shuffles it, and tapping a song plays from that song.
+
+| Library | Inside a playlist |
+|---|---|
+| ![Music](docs/screenshots/10-music.jpg) | ![Playlist](docs/screenshots/11-music-playlist.jpg) |
+
+On the other screens, the music shrinks to a small strip at the bottom left.
+
+## Coming next
+
+The weather, a shopping list you send to your phone with a QR code, and recipe
+ideas from AI. Later, maybe, hands-free control with a Leap Motion.
+
+---
+
+# How it works
+
+## Overview
+
+```mermaid
+flowchart LR
+  subgraph Pi["Raspberry Pi 4 (800×480 touch screen)"]
+    K["Chromium kiosk<br/>(kitchen-kiosk service)"] -->|http://127.0.0.1:5000| F
+    subgraph F["Flask + waitress (kitchen-backend service)"]
+      API["/api/recipes · /api/favourites · /api/spotify"]
+      DB[("SQLite<br/>data/dashboard.db")]
+      API --- DB
+    end
+  end
+  API -->|search pages + recipe pages| Sites["Marmiton, 750g,<br/>any recipe link"]
+  K -->|Web API + Web Playback SDK| Spotify["Spotify"]
+  API -->|OAuth tokens| Spotify
+```
+
+- **Front end:** a single page in plain HTML, CSS and JavaScript, using native
+  ES modules with **no build step**. The Pi serves the files as they are, so a
+  change is just a `git push`.
+- **Backend:** a small Flask app (served by waitress in production) on port
+  5000. It searches and extracts recipes, stores the saved recipes in SQLite
+  and handles the Spotify login. It needs no server on the Internet.
+- **Recipes:** the backend reads the sites' search pages, then extracts each
+  recipe from its schema.org data with
+  [recipe-scrapers](https://github.com/hhursev/recipe-scrapers). It falls
+  back to a reader mode for pages without recipe data
+  ([ADR-001](docs/decisions/ADR-001-recipes-from-the-web.md)). Sites whose
+  robots.txt forbids automated search (Journal des Femmes, CuisineAZ) are not
+  searched, but their links open fine.
+- **Spotify:** the page is a Web Playback SDK device. All commands go through
+  the Web API, so the same buttons drive the Pi or any other device
+  ([ADR-002](docs/decisions/ADR-002-spotify-audio.md)). The code follows the
+  February 2026 Web API changes: the generic `/me/library` endpoint and
+  playlist `items`.
+- **Timers, cooking progress, last recipe:** kept in the browser's
+  `localStorage`, so they survive a reload. The alarm sound uses Web Audio,
+  and the screen stays on through the Wake Lock API.
+
+## Front end modules (`src/frontend/js`)
+
+| Module | Role |
+|---|---|
+| `nav.js` | Home plus a stack of pushed screens, « ← » and 🏠, the player strip |
+| `recipes.js` | Search, results, recipe sheet, save, carnet, the home « Reprendre » block |
+| `recipe-text.js` | Pure text helpers: durations in steps, quantity scaling, ingredient names |
+| `cook.js` | Cooking mode: steps, step timer, ingredients of the step, Wake Lock |
+| `timers.js` | Several timers, ringing, the alarm card |
+| `player.js` | Music state; Spotify back end or demo back end |
+| `music.js` | Music screen, shared controls, library, search, ♥, live volume |
+| `keyboard.js` | On-screen AZERTY keyboard |
+| `clearable.js` | Round ✕ in search fields |
+| `dragscroll.js` | Drag to scroll when the touch screen reaches Chromium as a mouse |
+| `clock.js`, `main.js` | Clock and greeting; boot order |
+
+More detail: [docs/architecture.md](docs/architecture.md). The design system
+(palette, fonts, layout rules) is in [docs/design.md](docs/design.md).
+
+## Repository layout
+
+```
+src/backend/      Flask app, SQLite, recipe search and extraction, API routes
+src/frontend/     index.html, css/main.css, js/ (ES modules), assets/ (Inter, Caladea fonts)
+tests/            backend (pytest), behaviour tests (Playwright, 800×480 touch), screenshots, fixtures
+scripts/          run.sh (dev launcher), screenshots.sh (README images), migrate-from-v1.sh
+deploy/           systemd services, kiosk launcher, sudoers rule, git post-receive hook
+docs/             architecture, design, behaviour rules ↔ tests, decisions (ADR), screenshots
+ISSUES.md         known issues and open risks
+```
+
+## Run it
 
 ```bash
-bash scripts/run.sh --demo     # Mac or Pi: app + 800×480 window, fake music
+bash scripts/run.sh --demo     # Mac or Pi: the app plus an 800×480 window, fake music
 ```
 
-Details, Spotify and the Pi: see [INSTALL.md](INSTALL.md).
+On the Mac the app uses port 5050, because AirPlay owns 5000. Installing on the
+Pi, Spotify keys and the V1 → V2 migration are described in
+[INSTALL.md](INSTALL.md).
 
-## Status
+**Deploying** is a push. From the Mac, `git push pi master` sends the code to
+the Pi. A post-receive hook there checks it out, installs the dependencies
+and restarts the `kitchen-backend` and `kitchen-kiosk` services. `.env` (the
+Spotify keys) and `data/` (saved recipes, Spotify login) stay on the Pi and
+are never overwritten.
 
-| Step (V1 doc, section 13) | State |
-|---|---|
-| 1. Risk prototypes | Recipes: validated by the user on the Mac. Spotify sound on the Pi: to test |
-| 2. 800×480 mockup | Replaced by the real app, reviewed directly (user's choice) |
-| 3. Foundation: backend, favourites, navigation, keyboard, behaviour tests | **Done**; zen redesign in blocks (Dec 2026), 24 behaviour tests + 17 backend tests |
-| 4. Full Spotify, local recipes, cooking mode, timers, weather, shopping list, AI suggestions | Spotify, recipes, cooking mode and timers done; weather, shopping list and AI suggestions next |
-| 5. Kiosk install, fixed deploy hook, V1 → V2 migration script | Done, tested on a fake Pi; to run on the real Pi |
-| 6. Leap Motion | Later |
+## Tests
 
-## Layout
-
+```bash
+bash tests/run-tests.sh
 ```
-src/backend/        Flask app (app.py), SQLite (db.py), recipe search + extraction (recipes_core.py), routes/
-src/frontend/       index.html, css/main.css, js/ (ES modules, no build step), assets/ (fonts: Inter, Caladea)
-tests/              backend (pytest), e2e behaviour tests (Playwright, 800×480 touch), fixtures
-scripts/            run.sh (dev launcher), migrate-from-v1.sh (replace V1 on the Pi)
-deploy/             systemd services, kiosk launcher, sudoers rule, git hook
-docs/               architecture, behaviour rules ↔ tests, decisions (ADR), prototypes
-prototypes/         step-1 prototypes, kept for the Spotify/Widevine check on the Pi
-ISSUES.md           bugs and open risks
-```
+
+This runs 17 backend tests (pytest, on real saved pages from Marmiton, 750g,
+CuisineAZ and Journal des Femmes) and 28 behaviour tests in real Chromium at
+800×480 with touch events. The behaviour tests cover navigation, the
+keyboard, search, recipes, cooking mode, timers, music, scrolling and layout.
+They run against a fake recipe site and the demo music, so they need neither
+the Internet nor Spotify.
+[docs/behaviour-rules.md](docs/behaviour-rules.md) maps each behaviour rule
+to its test.
+
+## Keeping this README current
+
+Every change that adds or changes a feature, or changes what a screen looks
+like, updates this README in the same commit:
+
+1. Run `bash scripts/screenshots.sh` and check the images in
+   `docs/screenshots/`. A new screen gets a new step in
+   `tests/e2e/screenshots.mjs` and its own image here.
+2. Describe the feature under **What it does**, and the technical side
+   (modules, API, data) under **How it works**.
+3. Update the test counts and [docs/architecture.md](docs/architecture.md).

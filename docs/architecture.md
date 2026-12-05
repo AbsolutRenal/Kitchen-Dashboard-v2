@@ -29,6 +29,7 @@ needs a server on the Internet.
 | `timers.js` | Several timers in localStorage, ring (Web Audio) + card on top until « Arrêter » |
 | `player.js` | Music state hub; Spotify back end (Web Playback SDK device + Web API commands, polling `/me/player`) or demo back end |
 | `music.js` | Music screen, shared controls (home block, strip), library and Spotify search by kind |
+| `clearable.js` | Round ✕ inside search fields, shown while they hold text |
 | `dragscroll.js` | Drag to scroll when the touch screen reaches Chromium as a mouse |
 | `main.js` | Boot order |
 

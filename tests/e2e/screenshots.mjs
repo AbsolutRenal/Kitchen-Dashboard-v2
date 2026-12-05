@@ -1,0 +1,97 @@
+// Takes the README screenshots (see scripts/screenshots.sh). Demo music, fake
+// recipe site, a fixed clock: the same run gives the same images.
+import { chromium } from 'playwright';
+
+const APP = process.env.APP_URL || 'http://127.0.0.1:5056/';
+const OUT = process.env.OUT || '../docs/screenshots';
+const AT = new Date('2026-12-05T18:42:00');   // a Saturday evening
+const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
+const ctx = await browser.newContext({ viewport: { width: 800, height: 480 }, hasTouch: true, locale: 'fr-FR', deviceScaleFactor: 2 });
+// Offline pictures: recipe photos fall back to their emoji plate, the same every run.
+await ctx.route((url) => !/^(127\.0\.0\.1|localhost)$/.test(url.hostname) || url.pathname === '/img.svg', (r) => r.abort());
+const p = await ctx.newPage();
+await p.clock.setFixedTime(AT);
+const later = (min) => p.clock.setFixedTime(new Date(AT.getTime() + min * 60_000));
+const shot = async (name) => {
+  await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.visibility = 'hidden'; });
+  await p.waitForTimeout(450);
+  // JPEG: about 8× lighter than PNG, and the images stay in the git history.
+  await p.screenshot({ path: `${OUT}/${name}.jpg`, type: 'jpeg', quality: 88 }); console.log('  ' + name); };
+const tapKey = (k) => p.locator('#keyboard .key', { hasText: new RegExp('^' + k + '$') }).first().tap();
+
+await p.goto(APP + '?demo=1');
+await p.waitForSelector('.screen.active');
+await p.evaluate(() => localStorage.clear());
+await p.reload();
+await p.waitForSelector('.screen.active');
+await shot('01-home');
+
+// search with the on-screen keyboard
+await p.tap('#home-q');
+for (const k of 'ratatouille') await tapKey(k);
+await shot('02-keyboard');
+await p.locator('#keyboard .key.go').tap();
+await p.waitForSelector('#results-grid .rcard', { timeout: 10000 });
+await shot('03-results');
+
+// recipe sheet, 6 servings, two ingredients ticked
+await p.locator('#results-grid .rcard').first().tap();
+await p.waitForSelector('#s-recipe.active .ing', { timeout: 10000 });
+await p.tap('#rec-save');
+await p.locator('#rec-servings [data-serv="1"]').tap();
+await p.locator('#rec-servings [data-serv="1"]').tap();
+await p.locator('#rec-card .ing').nth(0).tap();
+await p.locator('#rec-card .ing').nth(1).tap();
+await shot('04-recipe');
+
+// cooking mode on the first step with a duration, its timer started 4 min ago
+await p.tap('#rec-cook');
+await p.waitForSelector('#s-cook.active');
+for (let i = 0; i < 12 && !(await p.locator('#cook-text em').count()); i++) await p.tap('#cook-next');
+await p.tap('#cook-start');
+await later(4);
+await shot('05-cooking');
+
+// timers: one more, then the screen
+await p.evaluate(() => import('/js/timers.js').then((t) => t.add('Œufs mollets', 6 * 60)));
+await later(5);
+await p.tap('#back');               // back to the recipe
+await p.tap('#home-btn');
+await shot('06-home-resume');
+await p.tap('#timer-block');
+await p.waitForSelector('#s-timers.active');
+await shot('07-timers');
+await later(11);                      // the eggs ring
+await shot('08-alarm');
+await p.tap('#alarm-stop');
+await later(11.1);
+
+// more saved recipes, then the carnet
+await p.tap('#back');
+for (const n of [1, 2]) {
+  await p.fill('#home-q', 'ratatouille');
+  await p.tap('#home-search .btn');
+  await p.waitForSelector('#results-grid .rcard', { timeout: 10000 });
+  await p.locator('#results-grid .rcard').nth(n).tap();
+  await p.waitForSelector('#s-recipe.active #rec-card :is(.ing, p, li)', { timeout: 10000 });
+  await p.tap('#rec-save');
+  await p.tap('#home-btn').catch(() => p.tap('#back'));
+}
+await p.tap('#resume .btn.ghost');
+await p.waitForSelector('#fav-grid .card, #fav-grid .rcard');
+await shot('09-carnet');
+
+// music
+await p.tap('#back');
+await p.tap('#pb-art');
+await p.waitForSelector('#music-list .row');
+await p.locator('#music-list .row').first().tap();
+await p.waitForSelector('#music-detail-head:not([hidden])');
+await p.locator('#music-list .row').nth(1).tap();     // a fresh track, 1 min 12 in
+await p.clock.setFixedTime(new Date(AT.getTime() + 13 * 60_000));
+await shot('11-music-playlist');
+await p.tap('#music-back');
+await p.waitForSelector('#music-list .row');
+await shot('10-music');
+
+await browser.close();
