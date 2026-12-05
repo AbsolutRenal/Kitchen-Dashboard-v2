@@ -2,6 +2,7 @@
 // recipe sheet (servings, ingredients to tick, timers on steps), carnet
 // (saved recipes) and the « Reprendre » block of the home (ADR-001).
 import { $, el, toast, fmtMinutes, api } from './util.js';
+import { syncClear } from './clearable.js';
 import * as nav from './nav.js';
 import * as keyboard from './keyboard.js';
 import * as timers from './timers.js';
@@ -118,6 +119,7 @@ async function search(query) {
   if (!q) return;
   keyboard.close();
   $('home-q').value = '';
+  syncClear($('home-q'));
   const link = recipeLink(q);
   if (link) return openRecipe({ url: link, title: '' });
   $('results-title').textContent = `« ${q} »`;

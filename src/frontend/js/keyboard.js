@@ -198,7 +198,8 @@ export function initKeyboard() {
   document.addEventListener('pointerdown', (e) => {
     if (!isOpen()) return;
     if (kb().contains(e.target) || popup?.contains(e.target) || e.target === target) return;
-    if (e.target.matches?.('input[data-kb]')) return;   // switching field: focusin reopens
+    if (e.target.matches?.('input[data-kb]')) return;
+    if (e.target.closest?.('.clear-x')) return;          // emptying the field keeps the keyboard   // switching field: focusin reopens
     close();
   }, true);
 }

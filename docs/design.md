@@ -12,7 +12,7 @@ a tab bar and a music bubble.
   local (`assets/fonts`, OFL / Apache 2.0).
 - **Navigation:** the home is a board of blocks (clock + greeting, search,
   « Reprendre » or carnet, player, timer). Every other screen is pushed and has
-  « ← <where it goes back> » at the top left; the cooking mode has « ✕ Quitter ». A round 🏠 button next to it goes straight home when « ← » does not.
+  « ← <where it goes back> » at the top left; the cooking mode has « ✕ Quitter ». A round 🏠 button next to it goes straight home when « ← » does not. The recipe column scrolls under these buttons and the player strip, behind a frosted (blurred) band. Every search field shows a round ✕ at its right as soon as it holds text.
   No tab bar, no bubble.
 - **Player:** a block on the home, a compact strip at the bottom left of the
   recipe screens (results, recipe, cooking mode, carnet), the full player on

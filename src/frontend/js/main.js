@@ -9,10 +9,12 @@ import { initTimers } from './timers.js';
 import { initPlayer } from './player.js';
 import { initMusic, playerError } from './music.js';
 import { initDragScroll } from './dragscroll.js';
+import { initClearable } from './clearable.js';
 
 initClock();
 initDragScroll();
 initKeyboard();
+initClearable();
 initTimers();
 initRecipes();
 initCook();

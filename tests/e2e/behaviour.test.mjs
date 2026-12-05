@@ -96,12 +96,29 @@ await test('🏠 next to « ← » goes straight home, only when « ← » does 
   await p.waitForSelector('#s-recipe.active .ing', { timeout: 8000 });
   const [b, h] = [await box(p, '#back'), await box(p, '#home-btn')];
   assert.ok(h.x > b.x + b.width && Math.abs(h.y - b.y) < 2, 'right of « ← »');
-  // the recipe column ends above the player strip
-  const [col, strip] = [await box(p, '.rec-left'), await box(p, '#strip')];
-  assert.ok(col.y + col.height <= strip.y + 1, 'column above the strip');
+  // the recipe column scrolls under the player strip, its last buttons can clear it
+  await p.evaluate(() => { const c = document.querySelector('.rec-left'); c.scrollTop = c.scrollHeight; });
+  const [cook, strip] = [await box(p, '#rec-cook'), await box(p, '#strip')];
+  assert.ok(cook.y + cook.height <= strip.y, 'Cuisiner above the strip once scrolled');
   await p.tap('#home-btn');
   assert.equal(await screen(p), 'home');
   assert.equal(await p.isVisible('#back'), false);
+});
+
+await test('round ✕ in every search field empties it, only while there is text', async () => {
+  const p = await newPage();
+  for (const [where, sel] of [['home', '#home-q'], ['carnet', '#fav-filter'], ['music', '#music-q']]) {
+    if (where !== 'home') { await p.touchscreen.tap(400, 8); await p.tap('#back').catch(() => {}); await go(p, where); }
+    const x = p.locator(sel + ' ~ .clear-x');
+    assert.equal(await x.isVisible(), false, 'hidden when empty: ' + sel);
+    await p.fill(sel, 'tomate');
+    assert.ok(await x.isVisible(), 'shown with text: ' + sel);
+    const [f, b] = [await box(p, sel), await x.boundingBox()];
+    assert.ok(b.x + b.width < f.x + f.width + 60 && b.y > f.y - 8 && b.y + b.height < f.y + f.height + 8, 'inside, on the right: ' + sel);
+    await x.tap();
+    assert.equal(await p.inputValue(sel), '', 'emptied: ' + sel);
+    assert.equal(await x.isVisible(), false, 'hidden again: ' + sel);
+  }
 });
 
 await test('player block on the home drives the music; strip only on recipe screens', async () => {
