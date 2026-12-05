@@ -4,6 +4,7 @@
 #   bash scripts/run.sh            # app + an 800×480 Chromium/Chrome window
 #   bash scripts/run.sh --demo     # fake music, to see the bubble and mini player without Spotify
 #   bash scripts/run.sh --no-browser
+#   bash scripts/run.sh --kiosk    # Pi: full screen, no window frame
 #   PORT=5050 bash scripts/run.sh  # macOS: port 5000 is taken by AirPlay (default there is 5050)
 #
 # Reads .env at the repository root if present (never modifies it).
@@ -11,11 +12,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-DEMO=0; BROWSER=1
+DEMO=0; BROWSER=1; KIOSK=0
 for arg in "$@"; do
   case "$arg" in
     --demo) DEMO=1 ;;
     --no-browser) BROWSER=0 ;;
+    --kiosk) KIOSK=1 ;;
     *) echo "Unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -56,8 +58,23 @@ if [ "$BROWSER" = 1 ]; then
     if [ -d "/Applications/Google Chrome.app" ]; then open -na "Google Chrome" --args "${FLAGS[@]}"
     else open "$URL"; fi
   else
+    # Started over SSH: find the Pi's desktop session (Wayland on Bookworm, else X11).
+    RUNTIME="/run/user/$(id -u)"
+    if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+      if ls "$RUNTIME"/wayland-[0-9] >/dev/null 2>&1; then
+        export XDG_RUNTIME_DIR="$RUNTIME"
+        WAYLAND_DISPLAY="$(basename "$(ls "$RUNTIME"/wayland-[0-9] | head -1)")"; export WAYLAND_DISPLAY
+      else
+        export DISPLAY=:0
+      fi
+    fi
+    [ "$KIOSK" = 1 ] && FLAGS=(--kiosk "$URL" "${FLAGS[@]:1}")
     CHROMIUM="$(command -v chromium-browser || command -v chromium || true)"
-    [ -n "$CHROMIUM" ] && "$CHROMIUM" --ozone-platform-hint=auto "${FLAGS[@]}" >/dev/null 2>&1 &
+    if [ -n "$CHROMIUM" ]; then
+      "$CHROMIUM" --ozone-platform-hint=auto --noerrdialogs --disable-infobars "${FLAGS[@]}" >/dev/null 2>&1 &
+    else
+      say "Chromium not found (sudo apt install chromium-browser): open $URL yourself"
+    fi
   fi
 fi
 say "Ctrl+C to stop."

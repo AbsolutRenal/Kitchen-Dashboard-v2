@@ -31,7 +31,7 @@ ssh pi@raspberrypi.local
   cd ~/devel/kitchen-dashboard-v2
   ln -sf ~/devel/kitchen-dashboard/.env .env                 # reuse the V1 keys (read only)
   mkdir -p data && cp ~/devel/kitchen-dashboard/data/spotify_tokens.json data/   # V1 Spotify login
-  bash scripts/run.sh                                        # from the Pi's desktop, or with DISPLAY set
+  bash scripts/run.sh --kiosk                                # works over SSH: finds the Pi's screen
   # when done: Ctrl+C, then  sudo systemctl start kitchen-backend kitchen-kiosk
 ```
 
