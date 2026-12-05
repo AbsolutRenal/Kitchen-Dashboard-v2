@@ -63,6 +63,19 @@ await test('every screen fits 800×480; touch targets ≥ 44 px', async () => {
   }
 });
 
+await test('home still fits with a long recipe to resume', async () => {
+  const p = await newPage();
+  await p.evaluate(() => localStorage.setItem('kd-last', JSON.stringify({ step: 2, recipe: {
+    title: 'Blanquette de veau à l’ancienne de ma grand-mère, carottes fondantes et riz pilaf parfumé',
+    source: 'Journal des Femmes', yields: '6 personnes', total_time: 150,
+    sections: [{ steps: ['a', 'b', 'c', 'd'] }], ingredients: [] } })));
+  await p.reload();
+  await p.waitForSelector('#resume h3');
+  const over = await p.evaluate(() => [...document.querySelectorAll('#s-home *')]
+    .filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.right > 801; }).map((e) => e.id || e.className));
+  assert.deepEqual(over, []);
+});
+
 await test('« ← » goes back where it came from and says where', async () => {
   const p = await newPage();
   await go(p, 'music');

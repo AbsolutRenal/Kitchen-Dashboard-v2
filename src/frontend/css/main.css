@@ -122,15 +122,16 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 .hello { font-size: 29px; line-height: 1.15; margin: 22px 0 0; }
 .hello i { color: var(--sage); }
 #home-timers-link { margin-top: auto; }
-.home-right { display: grid; grid-template-rows: auto 1fr auto; gap: 12px; min-height: 0; }
+.home-right { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); gap: 12px; min-height: 0; min-width: 0; }
 .search-pill {
   display: flex; align-items: center; gap: 8px; height: 58px; padding: 0 7px 0 20px;
   border-radius: var(--pill); background: #fff; box-shadow: var(--shadow);
 }
 .search-pill input { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: transparent; font-size: 15px; }
 .resume { display: flex; gap: 18px; align-items: center; min-height: 0; }
-.resume .plate { width: 140px; height: 140px; font-size: 56px; }
-.resume h3 { font: 400 28px/1.1 var(--serif); margin: 6px 0; }
+.resume .plate { width: 140px; height: 140px; font-size: 56px; flex-shrink: 0; }
+.resume h3 { font: 400 28px/1.1 var(--serif); margin: 6px 0; white-space: normal;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .resume .row-btns { margin-top: 14px; }
 .resume .txt { min-width: 0; }
 .home-bottom { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 12px; }
