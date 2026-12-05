@@ -75,6 +75,7 @@ command -v curl >/dev/null || fail "curl required (sudo apt install curl)"
 # V1 start at login: anything in the session autostart files or crontab that
 # names the app folder. It must not start V1 again at the next boot (port 5000).
 APP_NAME="$(basename "$APP_DIR")"
+APP_PORT="$(printf '%s' "$HEALTH_URL" | sed -E 's|^[a-z]+://[^/:]+:([0-9]+).*|\1|')"
 AUTO_FILES=()
 for f in "$HOME"/.config/autostart/*.desktop "$HOME/.config/labwc/autostart" \
          "$HOME/.config/wayfire.ini" "$HOME"/.config/lxsession/*/autostart; do
@@ -89,13 +90,26 @@ v1_pids() {
     [ "$pid" = $$ ] || [ "$pid" = "$PPID" ] && continue
     cwd="$(readlink "/proc/$pid/cwd" 2>/dev/null || true)"
     case "$cwd" in "$APP_DIR"|"$APP_DIR"/*) echo "$pid"; continue ;; esac
-    tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -qF "$APP_DIR/" && echo "$pid"
+    tr '\0' ' ' 2>/dev/null < "/proc/$pid/cmdline" | grep -qF "$APP_DIR/" && echo "$pid"
   done
+  # whatever of ours listens on the app port (V1 started some other way)
+  local hex inodes fd
+  hex="$(printf ':%04X' "$APP_PORT")"
+  inodes="$(awk -v p="$hex" '$4 == "0A" && substr($2, length($2) - 4) == p { print $10 }' /proc/net/tcp /proc/net/tcp6 2>/dev/null)"
+  [ -n "$inodes" ] || return 0
+  local ino
+  for fd in /proc/[0-9]*/fd/*; do
+    ino="$(readlink "$fd" 2>/dev/null | sed -n 's/^socket:\[\([0-9]*\)\]$/\1/p')"
+    [ -n "$ino" ] || continue
+    case " $(echo $inodes) " in *" $ino "*)
+      pid="${fd#/proc/}"; pid="${pid%%/*}"; [ "$pid" = $$ ] || echo "$pid" ;;
+    esac
+  done 2>/dev/null
   return 0
 }
 for f in "${AUTO_FILES[@]}"; do echo "  V1 starts at login from: $f (will be turned off)"; done
 [ -n "$CRON_V1" ] && echo "  V1 starts from crontab (line will be commented out)"
-V1_PIDS="$(v1_pids | tr '\n' ' ')"
+V1_PIDS="$(v1_pids | sort -u | tr '\n' ' ')"
 [ -n "${V1_PIDS// }" ] && echo "  V1 running now (pids $V1_PIDS): will be stopped"
 
 # ------------------------------------------------------------- 2. stop + backup
@@ -103,7 +117,7 @@ say "Stopping the app"
 run $SUDO systemctl stop kitchen-kiosk kitchen-backend || true
 if [ -n "${V1_PIDS// }" ]; then
   run kill $V1_PIDS || true
-  [ "$DRY" = 1 ] || { sleep 2; P="$(v1_pids | tr '\n' ' ')"; [ -z "${P// }" ] || kill -9 $P 2>/dev/null || true; }
+  [ "$DRY" = 1 ] || { sleep 2; P="$(v1_pids | sort -u | tr '\n' ' ')"; [ -z "${P// }" ] || kill -9 $P 2>/dev/null || true; }
 fi
 
 say "Archiving V1 to $ARCHIVE"

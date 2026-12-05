@@ -48,6 +48,8 @@ printf '# m h dom mon dow command\n@reboot cd %s && python3 app.py\n0 3 * * * ot
 cp "$T/crontab" "$T/crontab.v1"
 # V1 running now (as if started at login)
 ( cd "$APP_DIR" && exec sleep 600 ) & V1_PID=$!
+# V1 backend started from elsewhere, holding the app port: found by the port
+( cd "$T" && exec python3 -m http.server --bind 127.0.0.1 "$PORT" >/dev/null 2>&1 ) & V1_WEB=$!
 
 # --- bare repo with V2 pushed (like 'git push --force pi master') --------------
 git init -q --bare -b master "$GIT_DIR"; git --git-dir="$GIT_DIR" config receive.shallowUpdate true   # CI clones may be shallow
@@ -81,7 +83,7 @@ case "$1" in -l) cat "$KD_TEST_ROOT/crontab" ;; -) cat > "$KD_TEST_ROOT/crontab"
 EOF
 chmod +x "$BIN"/*
 export PATH="$BIN:$PATH"
-trap '[ -f "$T/backend.pid" ] && kill "$(cat "$T/backend.pid")" 2>/dev/null; kill $V1_PID 2>/dev/null; true' EXIT
+trap '[ -f "$T/backend.pid" ] && kill "$(cat "$T/backend.pid")" 2>/dev/null; kill $V1_PID $V1_WEB 2>/dev/null; true' EXIT
 migrate() { HOME="$H" bash "$ROOT/scripts/migrate-from-v1.sh" "$@"; }
 
 # --- dry run changes nothing ------------------------------------------------------
@@ -91,7 +93,8 @@ migrate --dry-run > "$T/dry.log" 2>&1
 check "dry run exits 0" "true"
 check "dry run finds V1 folder with capital K" "grep -q 'app: $APP_DIR ' $T/dry.log"
 check "dry run reports V1 start at login" "grep -q 'autostart/kitchen.desktop' $T/dry.log && grep -q crontab $T/dry.log"
-check "dry run reports running V1" "grep -q 'V1 running now (pids.*$V1_PID' $T/dry.log"
+check "dry run reports running V1" "grep -q 'V1 running now (pids.*$V1_PID' $T/dry.log && grep -q \"pids.*$V1_WEB\" $T/dry.log"
+check "dry run has no error lines" "! grep -q 'Aucun fichier\\|No such file' $T/dry.log"
 check "dry run changes nothing" "[ \"\$(snap)\" = \"$before\" ] && kill -0 $V1_PID"
 
 # --- real run -----------------------------------------------------------------------
@@ -106,6 +109,7 @@ check "V1 archive has its .git" "tar -tzf $BACKUP_DIR/kitchen-dashboard-v1-*[0-9
 check "no system archive (V1 had no services)" "! ls $BACKUP_DIR/*-system.tar.gz 2>/dev/null"
 check "V1 start at login archived" "ls $BACKUP_DIR/kitchen-dashboard-v1-*-autostart.tar.gz >/dev/null"
 check "running V1 stopped" "! kill -0 $V1_PID 2>/dev/null"
+check "V1 on the app port stopped" "! kill -0 $V1_WEB 2>/dev/null"
 check ".env values unchanged" "grep -q '^SPOTIFY_CLIENT_SECRET=real-secret$' $APP_DIR/.env"
 check "Spotify tokens kept" "grep -q refresh_token $APP_DIR/data/spotify_tokens.json"
 check "V1 favourite kept" "python3 -c \"import sqlite3;exit(0 if sqlite3.connect('$APP_DIR/data/dashboard.db').execute('select count(*) from favourites where title=\\'Blanquette V1\\'').fetchone()[0]==1 else 1)\""
