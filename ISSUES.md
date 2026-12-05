@@ -5,30 +5,15 @@ risk; close it with the commit and the test that proves the fix.
 
 ## Open
 
-### RISK-001 Third-party recipe sites cannot be framed
-- From V1: the iframe webview is blocked by `X-Frame-Options` on Google,
-  Marmiton, 750g.
-- V2 direction (user's choice): no webview at all. The Pi searches Marmiton /
-  750g and extracts the recipe (schema.org data), the dashboard shows it as
-  text (ADR-001). Automated tests pass on real saved pages; **needs
-  `check-sites.py` and checklist P1 on the Pi against the live sites**.
+### RECIPES-001 Journal des Femmes cannot be searched
+- Its `robots.txt` forbids automated use of its search pages (`/search/`,
+  `/recherche/`, `/s/`); its results also come from a private API. Not added
+  as a search source on purpose.
+- Its recipe pages are allowed and carry schema.org data: typing or pasting a
+  recipe link in the home search opens it and it can be saved (unit test on a
+  real saved JDF page + e2e test).
 
-### RISK-002 Spotify sound on the Pi never confirmed
-- From V1: Web Playback SDK needs Widevine; never heard on the Pi.
-- V2 direction: test P2 on the Pi. Keep the in-page SDK if sound works,
-  otherwise librespot/Raspotify + Web API (ADR-002).
-
-### DEPLOY-001 Migration not yet run on the real Pi
-- `scripts/migrate-from-v1.sh` passes on a fake Pi laid out like the real one
-  (V1 is a plain git clone in `~/devel/Kitchen-dashboard`, no services, no
-  deploy repository, started at login): success, idempotent second run,
-  automatic return to V1 when V2 cannot start.
-- How V1 starts at login on the real Pi is not confirmed: the script turns off
-  any autostart/labwc/wayfire/crontab entry naming the folder. If V1 still
-  starts after the reboot, it comes from somewhere else (to find). The Wayland kiosk and the
-  hook are only tested for syntax: to confirm on the Pi.
-- Mouse cursor: `unclutter` only works on X11. On Wayland it may stay visible
-  until the first touch; to check on the screen.
+## Closed
 
 ### SPOTIFY-001 New music features not yet tried with the real Spotify account
 - The Music tab now lists « Mes albums », « Mes artistes », « Mes titres likés »
@@ -45,16 +30,35 @@ risk; close it with the commit and the test that proves the fix.
   opens the Spotify login once.
 - Volume is now sent while sliding (at most every 150 ms). If Spotify answers
   429 (rate limit) on the Pi, raise the interval in music.js.
+- **Closed Dec 5 2026:** confirmed by the user on the Pi after logging in again: albums, artists, liked songs, ♥ and live volume all work.
 
-### RECIPES-001 Journal des Femmes cannot be searched
-- Its `robots.txt` forbids automated use of its search pages (`/search/`,
-  `/recherche/`, `/s/`); its results also come from a private API. Not added
-  as a search source on purpose.
-- Its recipe pages are allowed and carry schema.org data: typing or pasting a
-  recipe link in the home search opens it and it can be saved (unit test on a
-  real saved JDF page + e2e test).
+### DEPLOY-001 Migration not yet run on the real Pi
+- `scripts/migrate-from-v1.sh` passes on a fake Pi laid out like the real one
+  (V1 is a plain git clone in `~/devel/Kitchen-dashboard`, no services, no
+  deploy repository, started at login): success, idempotent second run,
+  automatic return to V1 when V2 cannot start.
+- How V1 starts at login on the real Pi is not confirmed: the script turns off
+  any autostart/labwc/wayfire/crontab entry naming the folder. If V1 still
+  starts after the reboot, it comes from somewhere else (to find). The Wayland kiosk and the
+  hook are only tested for syntax: to confirm on the Pi.
+- Mouse cursor: `unclutter` only works on X11. On Wayland it may stay visible
+  until the first touch; to check on the screen.
+- **Closed Dec 5 2026:** migration run on the real Pi; V2 runs as the `kitchen-backend` and `kitchen-kiosk` services and is deployed with `git push pi master`.
 
-## Closed
+### RISK-002 Spotify sound on the Pi never confirmed
+- From V1: Web Playback SDK needs Widevine; never heard on the Pi.
+- V2 direction: test P2 on the Pi. Keep the in-page SDK if sound works,
+  otherwise librespot/Raspotify + Web API (ADR-002).
+- **Closed Dec 5 2026:** the user hears Spotify on the Pi with the in-page Web Playback SDK; librespot not needed (ADR-002 accepted).
+
+### RISK-001 Third-party recipe sites cannot be framed
+- From V1: the iframe webview is blocked by `X-Frame-Options` on Google,
+  Marmiton, 750g.
+- V2 direction (user's choice): no webview at all. The Pi searches Marmiton /
+  750g and extracts the recipe (schema.org data), the dashboard shows it as
+  text (ADR-001). Automated tests pass on real saved pages; **needs
+  `check-sites.py` and checklist P1 on the Pi against the live sites**.
+- **Closed Dec 5 2026:** used daily on the Pi against the live sites (search, links from Journal des Femmes and CuisineAZ, saving).
 
 ### DESIGN-001 Zen redesign in blocks (Dec 2026)
 The tab bar, the music bubble and the background photo are gone: the home is a

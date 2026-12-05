@@ -1,6 +1,6 @@
 # ADR-002: Where Spotify sound comes from
 
-Status: **open**, waiting for the test on the Pi.
+Status: **accepted** (Dec 5 2026): sound works on the Pi with the in-page Web Playback SDK; plan B (librespot) not needed.
 
 ## Problem
 
