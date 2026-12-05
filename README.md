@@ -93,8 +93,8 @@ so it ends in a real recipe with cooking mode and timers.
 
 **No API key? Use your Claude subscription.** Without `ANTHROPIC_API_KEY` on
 the Pi, the button reads « 📱 Sur mon téléphone ». It shows a QR code: scanned
-with a phone, it opens Claude (claude.ai) with the request already written, so
-the answer comes from your own Claude plan (Pro, Max…) at no extra cost. With a
+with the phone's camera, it shows the request as text: copy it, paste it in
+the Claude app and send. The answer comes from your own Claude plan (Pro, Max…) at no extra cost. With a
 key, the ideas appear directly on the dashboard (API, paid per request), and
 the round 📱 button next to « Des idées » still sends the same request to the
 phone. Under the wishes, the screen shows what this month's requests cost and,
@@ -194,9 +194,10 @@ flowchart LR
   wishes and the saved recipe titles. A JSON schema (structured outputs) fixes
   the answer's shape, and server-side fallback covers a model decline. The key
   (`ANTHROPIC_API_KEY`) stays in the Pi's `.env`. Without a key,
-  `POST /api/ideas/link` builds a short French prompt and returns a
-  `https://claude.ai/new?q=…` link with its QR code (SVG, `qrcode`), to be
-  answered on the phone by the user's Claude subscription. The API gives no
+  `POST /api/ideas/link` builds a short French prompt and returns it with a
+  QR code holding the text (SVG, `qrcode`), to paste in Claude on the phone,
+  answered by the user's Claude subscription. (A `claude.ai/new?q=` link was
+  tried first: the mobile app opens but drops the prefilled text.) The API gives no
   credit balance, so each call's tokens and estimated cost (Opus 5.5 prices)
   go in the `ai_usage` table; `GET /api/ideas/usage` sums them.
 - **Weather:** [Open-Meteo](https://open-meteo.com), free and keyless; the

@@ -8,9 +8,11 @@ titles of the saved recipes (to suggest in the same spirit without repeating
 them). Each idea carries a search query: the dashboard opens it with the normal
 recipe search, so ideas end in real recipes with cooking mode and timers.
 
-Without a key, POST /api/ideas/link writes the same request as a French
-message and returns a claude.ai link (and its QR code) that opens a new chat
-with it prefilled on the phone: the user's own Claude subscription answers.
+Without a key (or with the 📱 button), POST /api/ideas/link writes the same
+request as a short French message and returns a QR code holding that text. The
+phone's camera reads it, the user copies it and pastes it in the Claude app:
+their own Claude subscription answers. (A claude.ai/new?q= link was tried
+first: the mobile app opens on it but drops the prefilled text.)
 
 Needs ANTHROPIC_API_KEY in the Pi's .env for ideas on the dashboard itself.
 KD_DEMO=1 or KD_IDEAS_FAKE=1 serve fixed ideas (tests, screenshots) without
@@ -26,7 +28,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
-from urllib.parse import quote
 
 import qrcode
 import qrcode.image.svg
@@ -179,17 +180,16 @@ def usage():
 
 @bp.post("/link")
 def link():
-    """No API key needed: a claude.ai link (and QR code) with the request prefilled."""
+    """No API key needed: the request as text, in a QR code, to paste in Claude on the phone."""
     data = request.get_json(silent=True) or {}
     fridge = str(data.get("fridge") or "").strip()[:160]
     wishes = [str(w).strip()[:40] for w in (data.get("wishes") or []) if str(w).strip()][:6]
     with db.connect() as conn:
         saved = [r["title"][:40] for r in conn.execute("SELECT title FROM favourites ORDER BY saved_at DESC, id DESC LIMIT 4")]
     prompt = chat_prompt(fridge, wishes, saved, dt.date.today())
-    url = "https://claude.ai/new?q=" + quote(prompt, safe="")
-    img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, border=2,
+    img = qrcode.make(prompt, image_factory=qrcode.image.svg.SvgPathImage, border=2,
                       error_correction=qrcode.constants.ERROR_CORRECT_L)
-    return jsonify(prompt=prompt, url=url, qr_svg=img.to_string(encoding="unicode"))
+    return jsonify(prompt=prompt, qr_svg=img.to_string(encoding="unicode"))
 
 
 @bp.post("", strict_slashes=False)

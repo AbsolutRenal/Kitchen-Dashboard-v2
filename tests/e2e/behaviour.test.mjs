@@ -445,7 +445,7 @@ await test('ideas: the screen shows what the requests of the month cost and the 
   assert.match(t, /Crédit restant : ~4,87 \$/);
 });
 
-await test('ideas without an Anthropic key: a QR code opens Claude on the phone with the request written', async () => {
+await test('ideas without an Anthropic key: a QR code holds the request as text for Claude on the phone', async () => {
   const p = await newPage();
   await p.route('**/api/config', async (route) => {
     const j = await (await route.fetch()).json();

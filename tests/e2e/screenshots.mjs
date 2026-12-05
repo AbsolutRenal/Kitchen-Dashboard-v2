@@ -113,7 +113,7 @@ await p.waitForSelector('.idea');
 await p.touchscreen.tap(780, 470);    // close the keyboard
 await shot('13-ideas');
 
-// the same without an Anthropic key: a QR code opens Claude on the phone
+// the same without an Anthropic key: a QR code holds the request for Claude on the phone
 await p.route('**/api/config', async (route) => route.fulfill({ json: { ...(await (await route.fetch()).json()), ideas: false } }));
 await p.goto(APP + '?demo=1&phone=1#idees');   // a new document: the config is read again
 await p.waitForSelector('#s-ideas.active');

@@ -1,8 +1,8 @@
 // Recipe ideas from Claude (/api/ideas): what is in the fridge, a few wishes,
 // the season and the saved recipes. Tapping an idea runs the normal recipe
 // search, so it ends in a real recipe with cooking mode and timers.
-// Without an Anthropic key on the Pi, the same request becomes a QR code that
-// opens Claude on the phone with it prefilled (the user's own subscription).
+// Without an Anthropic key on the Pi (or with 📱), the same request becomes a QR
+// code holding it as text, to paste in Claude on the phone (own subscription).
 import { $, el } from './util.js';
 import { search } from './recipes.js';
 
@@ -46,7 +46,7 @@ async function askOnPhone() {
   $('ideas-list').replaceChildren(el('div', { class: 'card phone-ask' }, qr,
     el('div', { class: 'phone-txt' },
       el('span', { class: 't serif', textContent: 'Scanne avec ton téléphone' }),
-      el('span', { class: 'pitch', textContent: 'Claude s’ouvre avec ta demande déjà écrite : il ne reste qu’à l’envoyer. Ton abonnement Claude répond, sans frais en plus.' }),
+      el('span', { class: 'pitch', textContent: 'L’appareil photo affiche la demande : copie-la, colle-la dans Claude et envoie. Ton abonnement Claude répond, sans frais en plus.' }),
       el('span', { class: 'prompt', textContent: j.prompt }))));
 }
 
@@ -103,5 +103,5 @@ export async function initIdeas() {
   $('ideas-form').addEventListener('submit', (e) => { e.preventDefault(); ask(); });
   $('ideas-q').addEventListener('keyboard-go', ask);
   message(onDashboard ? 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies, et demande des idées. 📱 : la même demande sur ton téléphone.'
-    : 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies : un QR code ouvrira Claude sur ton téléphone avec la demande prête.');
+    : 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies : un QR code donnera la demande à coller dans Claude sur ton téléphone.');
 }

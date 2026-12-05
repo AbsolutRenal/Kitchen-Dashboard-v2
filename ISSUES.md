@@ -19,8 +19,10 @@ risk; close it with the commit and the test that proves the fix.
   share the name; the whole text was sent to the geocoder). Fixed: the
   department after « en », a comma or in brackets picks the town. Confirmed
   on the Pi (Dec 5 2026): Montreuil (Pas-de-Calais) weather shows.
-- Still to try: the 📱 QR code opens claude.ai on the phone with the request
-  prefilled; the cost line counts the real usage after a request.
+- The QR code first held a `claude.ai/new?q=` link: on the phone the Claude
+  app opened but without the request (Dec 5 2026). It now holds the request
+  as text to copy and paste. Still to try: the phone camera offers to copy
+  it; the cost line counts the real usage after a request.
 
 ## Closed
 

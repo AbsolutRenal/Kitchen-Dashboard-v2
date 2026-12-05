@@ -90,8 +90,8 @@ a phone on the network), `PORT` (default 5000).
   Create a key in the Claude Console (platform.claude.com → API keys) and add
   it to the Pi's `.env` by hand, then `sudo systemctl restart kitchen-backend`.
   Each request costs a few cents (Claude Opus 5.5, low effort). The key is
-  optional: without it, the Ideas screen shows a QR code that opens Claude on
-  your phone with the request written, answered by your Claude subscription
+  optional: without it, the Ideas screen shows a QR code holding the request as
+  text: scan it, copy it and paste it in Claude on your phone, answered by your Claude subscription
   (Pro, Max…) at no extra cost; with a key, the 📱 button does the same.
   The API has no credit balance to read: the screen counts what its own
   requests cost this month. Set `KD_AI_CREDIT` to the dollars loaded in the
