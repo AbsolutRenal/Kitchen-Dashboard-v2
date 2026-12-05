@@ -94,6 +94,10 @@ await shot('11-music-playlist');
 await p.tap('#music-back');
 await p.waitForSelector('#music-list .row');
 await shot('10-music');
+await p.tap('#dev-btn');                              // where the sound plays
+await p.waitForSelector('#dev-pop .dev-row');
+await shot('15-music-devices');
+await p.touchscreen.tap(140, 300);
 
 // shopping list (ingredients of the ratatouille + one typed item), then ideas
 await p.tap('#back');

@@ -102,6 +102,9 @@ export async function initIdeas() {
   refreshUsage();
   $('ideas-form').addEventListener('submit', (e) => { e.preventDefault(); ask(); });
   $('ideas-q').addEventListener('keyboard-go', ask);
-  message(onDashboard ? 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies, et demande des idées. 📱 : la même demande sur ton téléphone.'
+  const intro = () => message(onDashboard ? 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies, et demande des idées. 📱 : la même demande sur ton téléphone.'
     : 'Dis ce qu’il y a dans ton frigo (ou rien), choisis tes envies : un QR code donnera la demande à coller dans Claude sur ton téléphone.');
+  // Emptying the field (✕ or backspace) clears the old ideas or QR code.
+  $('ideas-q').addEventListener('input', (e) => { if (!e.target.value.trim()) intro(); });
+  intro();
 }

@@ -242,7 +242,27 @@ body.strip-on #s-recipe::after { bottom: 0; height: 104px; background: linear-gr
 #s-music { grid-template-columns: 240px minmax(0, 1fr); gap: 20px; }
 .mus-left { padding-top: 62px; }
 .art { width: 240px; height: 240px; border-radius: 26px; background: linear-gradient(135deg, #e8b59a, #8a9a84) center / cover; box-shadow: 0 14px 30px rgba(185, 169, 144, 0.35); }
-.mus-right { display: flex; flex-direction: column; min-height: 0; gap: 2px; }
+.mus-right { display: flex; flex-direction: column; min-height: 0; gap: 2px; position: relative; }
+/* Device picker (Spotify Connect): where the sound plays. */
+.now-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
+.dev-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; min-height: 36px; margin: -8px 0 -6px; padding: 0 12px;
+  border: 0; border-radius: 30px; background: var(--sage-soft); color: var(--ink); font: inherit; font-size: 13px; }
+.dev-btn #dev-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dev-btn .caret { color: var(--muted); font-size: 11px; }
+.dev-btn:active { filter: brightness(0.95); }
+.dev-pop { position: absolute; top: 34px; right: 0; z-index: 30; background: #fffdf9; width: 300px; padding: 6px; display: flex; flex-direction: column; gap: 2px;
+  box-shadow: 0 14px 40px rgba(120, 100, 70, 0.22); }
+.dev-pop .k { padding: 8px 10px 4px; }
+.dev-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 10px; border: 0; border-radius: 12px; background: none;
+  font: inherit; text-align: left; color: var(--ink); }
+.dev-row:active { background: var(--sage-soft); }
+.dev-row .ico { font-size: 22px; width: 28px; text-align: center; }
+.dev-row .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dev-row .t { font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.dev-row .meta { font-size: 12px; color: var(--muted); }
+.dev-row.on .t { color: var(--sage); font-weight: 600; }
+.dev-row .tick { color: var(--sage); font-size: 18px; }
+.dev-empty { padding: 10px; font-size: 13px; color: var(--muted); line-height: 1.4; }
 .now-title { font-size: 28px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .prog { height: 3px; background: var(--line); border-radius: 3px; margin-top: 8px; overflow: hidden; }
 .prog i { display: block; height: 100%; width: 0; background: var(--sage); }

@@ -17,6 +17,7 @@ Tests: `tests/e2e/behaviour.test.mjs` (Chromium, 800×480, touch events).
 | C20 | ISSUES.md kept up to date | `ISSUES.md` |
 | C21 | Docs aligned with the code | this folder, README, INSTALL |
 | M1 | Music list: Playlists / Albums / Artistes / Titres; empty search = mine, text = Spotify search of that kind | « Music tab: Albums, Artistes, Titres chips … », « search by kind … » |
+| M5 | The device button lists the Spotify devices (this dashboard first, the playing one ticked); a tap moves the sound there | « music: the device list sends the sound … » |
 | M2 | Tapping a playlist / album / artist opens its tracks, never plays | « Mes playlists by default; tapping a playlist opens … » |
 | M3 | Only a tapped track plays, inside the playlist / album it was tapped in | « a tapped track plays inside the playlist … » |
 | M4 | ▶ Lecture (in order) and ⤮ Aléatoire (shuffled) on a playlist / album / artist | « … Lecture plays it in order », « Aléatoire starts the playlist shuffled … » |
@@ -28,5 +29,6 @@ Tests: `tests/e2e/behaviour.test.mjs` (Chromium, 800×480, touch events).
 | S1 | « Aux courses » adds the unticked ingredients at the chosen servings, without duplicates; list grouped by recipe, tick, type, remove, clear ticked; QR code follows the list | « shopping list … » |
 | I1 | Ideas: fridge + wishes sent to Claude, 4 ideas, an idea runs the recipe search | « ideas … » |
 | I2 | Ideas without an Anthropic key: QR code holds the request as text, to paste in Claude on the phone | « ideas without an Anthropic key … » |
+| I4 | Emptying the ideas field clears the ideas or the QR code | « ideas with a key: … emptying the field clears … » |
 | I3 | With a key, 📱 still sends the request to the phone; the screen shows the month's cost and the credit left | « ideas with a key … », « ideas: the screen shows … » |
 | U1 | Round ✕ in every search field empties it, only while it holds text | « round ✕ in every search field … » |

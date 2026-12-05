@@ -34,7 +34,56 @@ async function cached(key, fn) {
   return data;
 }
 
+// ------------------------------------------------------------------ devices
+const DEVICE_ICON = { Computer: '💻', Smartphone: '📱', Tablet: '📱', Speaker: '🔈', TV: '📺', CastAudio: '📡', CastVideo: '📺', Automobile: '🚗', GameConsole: '🎮' };
+const deviceIcon = (d) => (d.self ? '🍳' : DEVICE_ICON[d.type] || '🔊');
+const deviceName = (d) => (d.self ? 'Ce tableau de bord' : d.name);
+
+function renderDevice(s) {
+  const on = player.status === 'connected' || player.status === 'demo';
+  $('dev-btn').hidden = !on;
+  if (!on) return;
+  const d = s.device;
+  $('dev-ico').textContent = d ? deviceIcon(d) : '🔊';
+  $('dev-name').textContent = d ? deviceName(d) : 'Choisir un appareil';
+}
+
+function closeDevices() {
+  $('dev-pop').hidden = true;
+  $('dev-btn').setAttribute('aria-expanded', 'false');
+}
+
+async function openDevices() {
+  const pop = $('dev-pop');
+  if (!pop.hidden) return closeDevices();
+  pop.replaceChildren(el('span', { class: 'k', textContent: 'Écouter sur' }), el('div', { class: 'dev-empty', textContent: 'Recherche des appareils…' }));
+  pop.hidden = false;
+  $('dev-btn').setAttribute('aria-expanded', 'true');
+  let list;
+  try { list = await player.devices(); } catch (e) { closeDevices(); return playerError(e); }
+  const current = player.getState().device;
+  // This dashboard first, then the others; the one playing is marked.
+  list.sort((a, b) => (b.self - a.self) || a.name.localeCompare(b.name));
+  const rows = list.map((d) => {
+    const here = current?.id === d.id || (!current && d.active);
+    return el('button', { type: 'button', role: 'menuitem', class: 'dev-row' + (here ? ' on' : ''), 'data-id': d.id,
+      onclick: () => {
+        closeDevices();
+        if (here) return;
+        player.transfer(d);
+        toast(`🔊 Le son passe sur ${d.self ? 'le tableau de bord' : d.name}`);
+      } },
+    el('span', { class: 'ico', textContent: deviceIcon(d) }),
+    el('span', { class: 'txt' }, el('span', { class: 't', textContent: deviceName(d) }),
+      el('span', { class: 'meta', textContent: here ? 'En écoute ici' : d.self ? d.name : ({ Computer: 'Ordinateur', Smartphone: 'Téléphone', Speaker: 'Enceinte', TV: 'Télévision' }[d.type] || d.type) })),
+    here ? el('span', { class: 'tick', textContent: '✓' }) : null);
+  });
+  pop.replaceChildren(el('span', { class: 'k', textContent: 'Écouter sur' }),
+    ...(rows.length ? rows : [el('div', { class: 'dev-empty', textContent: 'Aucun appareil trouvé : ouvre Spotify sur un appareil (Mac, téléphone…) pour le voir ici.' })]));
+}
+
 function renderState(s) {
+  renderDevice(s);
   for (const p of document.querySelectorAll('.play-path')) p.setAttribute('d', s.isPlaying ? PAUSE : PLAY);
   const pct = s.duration ? (100 * s.position) / s.duration : 0;
   const art = s.art ? `url("${s.art}")` : '';
@@ -257,6 +306,10 @@ export function initMusic() {
   });
   $('volume').addEventListener('change', sendVolume);
   $('now-like').addEventListener('click', toggleLike);
+  $('dev-btn').addEventListener('click', openDevices);
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('dev-pop').hidden && !e.target.closest('#dev-pop, #dev-btn')) closeDevices();
+  });
   for (const b of document.querySelectorAll('#music-kinds button')) {
     b.addEventListener('click', () => { clearTimeout(searchTimer); kind = b.dataset.kind; query = $('music-q').value; showList(); });
   }
@@ -271,6 +324,7 @@ export function initMusic() {
   player.subscribe(renderState);
   nav.onChange((screen) => {
     if (screen === 'music') refresh();
+    else closeDevices();
     renderState(player.getState());   // strip shown or not
   });
 }

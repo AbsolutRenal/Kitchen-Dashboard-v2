@@ -130,7 +130,10 @@ screen shows what is playing, with:
 
 - play, pause, next and previous, plus **shuffle**;
 - a volume slider that follows your finger live;
-- **♥** to add the playing song to your liked songs, or remove it.
+- **♥** to add the playing song to your liked songs, or remove it;
+- **where the sound plays**: the button at the top right lists your Spotify
+  devices (this dashboard, your Mac, your phone, a speaker…). Tap one and the
+  music moves there, still playing. Bring it back to the dashboard the same way.
 
 Below that, you can browse **your** playlists, albums, followed artists or
 liked songs, or search all of Spotify by kind. Opening a playlist or an album
@@ -140,6 +143,8 @@ lists its songs without playing anything yet. « Lecture » plays it in order,
 | Library | Inside a playlist |
 |---|---|
 | ![Music](docs/screenshots/10-music.jpg) | ![Playlist](docs/screenshots/11-music-playlist.jpg) |
+
+![Choosing where the sound plays](docs/screenshots/15-music-devices.jpg)
 
 On the other screens, the music shrinks to a small strip at the bottom left.
 
@@ -186,7 +191,9 @@ flowchart LR
   searched, but their links open fine.
 - **Spotify:** the page is a Web Playback SDK device. All commands go through
   the Web API, so the same buttons drive the Pi or any other device
-  ([ADR-002](docs/decisions/ADR-002-spotify-audio.md)). The code follows the
+  ([ADR-002](docs/decisions/ADR-002-spotify-audio.md)). The device list is
+  `GET /me/player/devices`; choosing one is `PUT /me/player` (transfer,
+  playing kept), and new playback goes to the active device. The code follows the
   February 2026 Web API changes: the generic `/me/library` endpoint and
   playlist `items`.
 - **Recipe ideas:** the backend calls Claude (`claude-opus-5-5`, low effort,
@@ -221,7 +228,7 @@ flowchart LR
 | `cook.js` | Cooking mode: steps, step timer, ingredients of the step, Wake Lock |
 | `timers.js` | Several timers, ringing, the alarm card |
 | `player.js` | Music state; Spotify back end or demo back end |
-| `music.js` | Music screen, shared controls, library, search, ♥, live volume |
+| `music.js` | Music screen, shared controls, library, search, ♥, live volume, device list |
 | `weather.js` | Weather block on the home (WMO codes → French label and icon) |
 | `shopping.js` | Shopping list screen, « Aux courses » from a recipe, QR code |
 | `ideas.js` | Ideas screen: fridge, wishes, Claude's ideas → recipe search |
@@ -269,7 +276,7 @@ bash tests/run-tests.sh
 
 This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 35 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 36 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the

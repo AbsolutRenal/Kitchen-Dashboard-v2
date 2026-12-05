@@ -149,6 +149,33 @@ await test('music: ♥ likes the playing track; volume follows the finger', asyn
   assert.ok(during >= 2, 'volume sent while sliding: ' + during);
 });
 
+await test('music: the device list sends the sound to another Spotify device (Mac, phone…) and back', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  await p.waitForSelector('#dev-btn:not([hidden])');
+  assert.match(await p.textContent('#dev-btn'), /Ce tableau de bord/);
+  await p.tap('#dev-btn');
+  await p.waitForSelector('#dev-pop .dev-row');
+  const names = await p.locator('#dev-pop .dev-row .t').allTextContents();
+  assert.deepEqual(names, ['Ce tableau de bord', 'Enceinte salon', 'Téléphone', 'Ordinateur du salon'], 'this dashboard first');
+  assert.match(await p.textContent('#dev-pop .dev-row.on'), /Ce tableau de bord.*En écoute ici/);
+  await p.locator('#dev-pop .dev-row', { hasText: 'Ordinateur du salon' }).tap();
+  assert.equal(await p.isVisible('#dev-pop'), false, 'list closes after a choice');
+  assert.deepEqual(await p.evaluate(() => window.kdDemoTransfers), ['mac']);
+  assert.match(await p.textContent('#dev-btn'), /Ordinateur du salon/);
+  // the list follows; a tap outside closes it without changing anything
+  await p.tap('#dev-btn');
+  await p.waitForSelector('#dev-pop .dev-row.on');
+  assert.match(await p.textContent('#dev-pop .dev-row.on'), /Ordinateur du salon/);
+  await p.touchscreen.tap(140, 300);   // on the cover, outside the list
+  assert.equal(await p.isVisible('#dev-pop'), false);
+  // and back to the dashboard
+  await p.tap('#dev-btn');
+  await p.locator('#dev-pop .dev-row', { hasText: 'Ce tableau de bord' }).tap();
+  assert.deepEqual(await p.evaluate(() => window.kdDemoTransfers), ['mac', 'kd']);
+  assert.match(await p.textContent('#dev-btn'), /Ce tableau de bord/);
+});
+
 await test('player block on the home drives the music; strip only on recipe screens', async () => {
   const p = await newPage();
   const first = await p.textContent('#pb-title');
@@ -423,7 +450,7 @@ await test('ideas: fridge + wishes → 4 ideas from Claude (fixed in tests); an 
   assert.equal(await p.textContent('#back'), '← Idées');
 });
 
-await test('ideas with a key: the 📱 button still opens the request on the phone (QR code)', async () => {
+await test('ideas with a key: the 📱 button still gives the request for the phone (QR code); emptying the field clears QR code and ideas', async () => {
   const p = await newPage();
   await go(p, 'ideas');
   assert.match(await p.textContent('#ideas-go'), /Des idées/);
@@ -431,6 +458,16 @@ await test('ideas with a key: the 📱 button still opens the request on the pho
   await p.tap('#ideas-phone');
   await p.waitForSelector('.phone-ask .qr svg');
   assert.match(await p.textContent('.phone-ask .prompt'), /Frigo : poireaux\./);
+  // emptying the field clears the QR code
+  await p.tap('#s-ideas .clear-x');
+  await p.waitForSelector('.phone-ask', { state: 'detached' });
+  assert.match(await p.textContent('#ideas-list'), /Dis ce qu’il y a dans ton frigo/);
+  // and the ideas too
+  await p.fill('#ideas-q', 'feta');
+  await p.tap('#ideas-go');
+  await p.waitForSelector('.idea');
+  await p.tap('#s-ideas .clear-x');
+  await p.waitForSelector('.idea', { state: 'detached' });
 });
 
 await test('ideas: the screen shows what the requests of the month cost and the credit left', async () => {

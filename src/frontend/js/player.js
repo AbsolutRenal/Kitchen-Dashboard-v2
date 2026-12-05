@@ -5,7 +5,7 @@
 //    same controls also drive the phone or a Raspotify device (ADR-002 plan B).
 //  - Demo: fake tracks, to see and test the player without Spotify (rule C16).
 const listeners = new Set();
-let state = { known: false, isPlaying: false, title: '', artist: '', art: '', position: 0, duration: 0, contextUri: null, trackUri: null, shuffle: false, at: Date.now() };
+let state = { known: false, isPlaying: false, title: '', artist: '', art: '', position: 0, duration: 0, contextUri: null, trackUri: null, shuffle: false, device: null, at: Date.now() };
 let backend = null;
 export let status = 'loading';   // loading | demo | connected | disconnected | unconfigured
 export let missingScopes = [];   // Spotify permissions the saved login lacks (V1 login)
@@ -45,6 +45,10 @@ export const detail = (item) => backend?.detail(item);
 /** « Titres likés » of the current Spotify account. */
 export const isSaved = async (uri) => (uri && backend ? backend.isSaved(uri) : false);
 export const setSaved = (uri, on) => backend?.setSaved(uri, on);
+/** Spotify Connect devices: [{ id, name, type, active, self }] (self: this dashboard). */
+export const devices = async () => (backend ? backend.devices() : []);
+/** Send the sound to another device (one from devices()); keeps playing if it was playing. */
+export const transfer = (device) => backend?.transfer(device);
 
 // ======================================================================= demo
 const DEMO_COLORS = ['#b5651d', '#3d6b57', '#6b4a8a', '#8a3d3d', '#3d5a8a'];
@@ -75,8 +79,16 @@ function demoTracksOf(uri) {
   return [];
 }
 
+const DEMO_DEVICES = [
+  { id: 'kd', name: 'Kitchen Dashboard', type: 'Computer', self: true },
+  { id: 'mac', name: 'Ordinateur du salon', type: 'Computer' },
+  { id: 'phone', name: 'Téléphone', type: 'Smartphone' },
+  { id: 'sono', name: 'Enceinte salon', type: 'Speaker' },
+];
+
 function demoBackend() {
-  let queue = [0], pos = 0, endTimer;
+  let queue = [0], pos = 0, endTimer, active = 'kd';
+  const deviceOf = (id) => { const d = DEMO_DEVICES.find((x) => x.id === id); return { id: d.id, name: d.name, type: d.type, self: !!d.self }; };
   const load = (p, playing) => {
     pos = (p + queue.length) % queue.length;
     const t = DEMO_TRACKS[queue[pos]];
@@ -96,6 +108,7 @@ function demoBackend() {
     setState({ contextUri, shuffle });
     load(queue.indexOf(firstIdx), true);
   };
+  setState({ device: { ...deviceOf(active), active: true } });
   start(DEMO_PLAYLISTS[0].tracks, DEMO_PLAYLISTS[0].uri, 0, false);
   const byUri = (u) => Number(u.split(':')[2]);
   const pick = (kind, q) => {
@@ -123,6 +136,8 @@ function demoBackend() {
       if (!on && at >= 0) DEMO_LIKED.splice(at, 1);
     },
     search: (q, kind) => pick(kind, q),
+    devices: () => DEMO_DEVICES.map((d) => ({ ...deviceOf(d.id), active: d.id === active })),
+    transfer({ id }) { active = id; (window.kdDemoTransfers ||= []).push(id); setState({ device: { ...deviceOf(id), active: true } }); },
     detail(item) {
       const tracks = demoTracksOf(item.uri).map((i) => DEMO_TRACKS[i]);
       const albums = item.kind === 'artist' ? DEMO_ALBUMS.filter((a) => a.artist === byUri(item.uri)) : [];
@@ -180,14 +195,16 @@ function spotifyBackend(onError) {
     }
   }
 
+  const asDevice = (d) => d && { id: d.id, name: d.name, type: d.type, active: !!d.is_active, self: !!deviceId && d.id === deviceId };
+
   function fromApi(p) {               // GET /me/player → our state
-    if (!p || !p.item) return setState({ known: false, isPlaying: false });
+    if (!p || !p.item) return setState({ known: false, isPlaying: false, device: asDevice(p?.device) || null });
     const t = p.item;
     setState({
       known: true, isPlaying: p.is_playing, title: t.name, artist: artistsOf(t),
       art: t.album?.images?.[0]?.url || t.images?.[0]?.url || '',
       position: p.progress_ms || 0, duration: t.duration_ms || 0, contextUri: p.context?.uri || null,
-      trackUri: t.uri, shuffle: !!p.shuffle_state,
+      trackUri: t.uri, shuffle: !!p.shuffle_state, device: asDevice(p.device),
     });
   }
 
@@ -229,7 +246,10 @@ function spotifyBackend(onError) {
 
   const unlock = () => sdkPlayer?.activateElement?.();   // autoplay on a real tap
   const cmd = async (fn) => { try { unlock(); await fn(); refreshSoon(); } catch (e) { onError(e); } };
-  const dev = (sep) => (deviceId ? sep + 'device_id=' + deviceId : '');
+  // Play where the sound is now (Mac, phone… chosen in the device list); this
+  // page only when no device is active.
+  const target = () => (state.device?.id && state.device.active ? state.device.id : deviceId);
+  const dev = (sep) => (target() ? sep + 'device_id=' + target() : '');
   const shuffleCall = (on) => web(`/me/player/shuffle?state=${on}${dev('&')}`, { method: 'PUT' });
 
   return {
@@ -241,6 +261,14 @@ function spotifyBackend(onError) {
     // Since February 2026 saving goes through the generic /me/library (uris=…).
     isSaved: async (uri) => !!(await web('/me/library/contains?uris=' + encodeURIComponent(uri)))?.[0],
     setSaved: (uri, on) => web('/me/library?uris=' + encodeURIComponent(uri), { method: on ? 'PUT' : 'DELETE' }),
+    async devices() {
+      const r = await web('/me/player/devices');
+      return (r?.devices || []).filter((d) => d.id).map(asDevice);
+    },
+    transfer: (d) => cmd(async () => {
+      await web('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [d.id], play: state.isPlaying }) });
+      setState({ device: { ...d, active: true } });
+    }),
     play: ({ contextUri, uris, offsetUri, total }, shuffle) => cmd(async () => {
       const body = contextUri ? { context_uri: contextUri } : { uris };
       if (offsetUri) body.offset = { uri: offsetUri };

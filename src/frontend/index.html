@@ -178,7 +178,11 @@
       <div class="art" id="now-art"></div>
     </div>
     <div class="mus-right">
-      <span class="k" id="now-device">En écoute</span>
+      <div class="now-head">
+        <span class="k" id="now-device">En écoute</span>
+        <button class="dev-btn" id="dev-btn" type="button" aria-haspopup="true" aria-expanded="false" hidden><span class="dev-ico" id="dev-ico">🔊</span><span id="dev-name">Choisir un appareil</span><span class="caret">▾</span></button>
+      </div>
+      <div class="card dev-pop" id="dev-pop" role="menu" hidden></div>
       <div class="now-title serif" id="now-title">Rien en cours</div>
       <div class="mut" id="now-artist">Choisis une playlist ou un album ci-dessous</div>
       <div class="prog"><i id="now-progress"></i></div>

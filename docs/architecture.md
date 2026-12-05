@@ -30,8 +30,8 @@ needs a server on the Internet.
 | `recipe-text.js` | Pure text helpers: durations in steps, quantity scaling, ingredient names |
 | `cook.js` | Cooking mode: one step at a time, step timer, ingredients of the step, screen kept on (Wake Lock) |
 | `timers.js` | Several timers in localStorage, ring (Web Audio) + card on top until « Arrêter » |
-| `player.js` | Music state hub; Spotify back end (Web Playback SDK device + Web API commands, polling `/me/player`) or demo back end |
-| `music.js` | Music screen, shared controls (home block, strip), library and Spotify search by kind |
+| `player.js` | Music state hub; Spotify back end (Web Playback SDK device + Web API commands, polling `/me/player`) or demo back end; device list (`GET /me/player/devices`) and transfer (`PUT /me/player`); commands go to the active device |
+| `music.js` | Music screen, shared controls (home block, strip), library and Spotify search by kind, device picker |
 | `clearable.js` | Round ✕ inside search fields, shown while they hold text |
 | `weather.js` | Home weather block |
 | `shopping.js` | Shopping list, « Aux courses » from a recipe, QR code |
