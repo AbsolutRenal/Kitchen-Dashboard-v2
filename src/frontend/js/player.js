@@ -93,7 +93,7 @@ export async function jumpQueued(i) {
   upNext = upNext.slice(i + 1);
   fed = null;
   queueChanged();
-  return backend.jump(t.uri, null, null, [t.uri, ...after.map((x) => x.uri)]);
+  return backend.playOrder([t.uri, ...after.map((x) => x.uri)]);
 }
 /** Tap on a song Spotify plays after our list: it starts at once, in its
  *  playlist / album when it is from there (the list goes on after it). */
@@ -105,7 +105,27 @@ export async function jumpUpcoming(uri, shown = []) {
   const rest = from >= 0 ? shown.slice(from) : [uri];
   upNext = fed && upNext[0]?.uri === fed ? upNext.slice(0, 1) : [];   // a handed-over song stays: Spotify will play it
   queueChanged();
-  return backend.jump(uri, state.contextUri, uri, rest);
+  if (!state.shuffle) return backend.jump(uri, state.contextUri, uri, rest);
+  // Shuffled: replaying the playlist at that song would shuffle it again. Keep
+  // the order already drawn: the songs from the tapped one, as Spotify listed
+  // them, then the rest of the playlist (shuffled once), as a fixed list.
+  return backend.playOrder(await shuffledFrom(uri, rest));
+}
+async function shuffledFrom(uri, shown) {
+  let known = [];
+  try { known = (await backend.upcoming(20)).map((t) => t.uri).filter((u) => u !== fed); } catch { /* keep what was shown */ }
+  const at = known.indexOf(uri);
+  const head = at >= 0 ? known.slice(at) : shown;
+  const ctx = state.contextUri?.match(/^spotify:(playlist|album):(.+)$/);
+  let tail = [];
+  if (ctx) {
+    try {
+      const d = await backend.detail({ kind: ctx[1], id: ctx[2], uri: state.contextUri });
+      const skip = new Set([...head, state.trackUri]);
+      tail = [...new Set(d.tracks.map((t) => t.uri))].filter((u) => !skip.has(u)).sort(() => Math.random() - 0.5);
+    } catch { /* the known songs only */ }
+  }
+  return [...head, ...tail].slice(0, 100);
 }
 export function clearQueue() {
   upNext = upNext.slice(0, firstFree());
@@ -271,7 +291,7 @@ function demoBackend() {
     toggle() { setState({ isPlaying: !state.isPlaying, position: livePosition() }); schedule(); },
     next() { advance(); },
     queue(uri) { queued.push(byUri(uri)); (window.kdDemoQueued ||= []).push(uri); },
-    upcoming: () => [...queued, ...queue.slice(pos + 1), ...queue.slice(0, pos)].slice(0, 10).map((i) => DEMO_TRACKS[i]),
+    upcoming: (n = 10) => [...queued, ...queue.slice(pos + 1), ...queue.slice(0, pos)].slice(0, n).map((i) => DEMO_TRACKS[i]),
     prev() { livePosition() > 3000 ? load(pos, true) : load(pos - 1, true); },
     setVolume(pct) { (window.kdDemoVolumes ||= []).push(pct); },   // read by the e2e tests
     setShuffle(on) { setState({ shuffle: on }); },
@@ -279,11 +299,20 @@ function demoBackend() {
     jump(uri, contextUri, offsetUri, uris) {
       (window.kdDemoJumps ||= []).push(uri);
       if (contextUri && offsetUri && demoTracksOf(contextUri).includes(byUri(offsetUri))) {
-        const i = queue.indexOf(byUri(offsetUri));   // same order (shuffled or not), from that song
+        // Like Spotify: a shuffled playlist started at a song is shuffled again.
+        if (state.shuffle) return start(demoTracksOf(contextUri), contextUri, byUri(offsetUri), true);
+        const i = queue.indexOf(byUri(offsetUri));
         if (i >= 0) return load(i, true);
       }
       queue = uris.map(byUri);
       setState({ contextUri: null });
+      load(0, true);
+    },
+    // A fixed list in this order (shuffle off: it would reorder it).
+    playOrder(uris) {
+      (window.kdDemoJumps ||= []).push(uris[0]);
+      queue = uris.map(byUri);
+      setState({ contextUri: null, shuffle: false });
       load(0, true);
     },
     play({ contextUri, uris, offsetUri }, shuffle) {
@@ -440,7 +469,7 @@ function spotifyBackend(onError) {
     savedMany: (uris) => web('/me/library/contains?uris=' + uris.map(encodeURIComponent).join(',')),
     setSaved: (uri, on) => web('/me/library?uris=' + encodeURIComponent(uri), { method: on ? 'PUT' : 'DELETE' }),
     queue: (uri) => web('/me/player/queue?uri=' + encodeURIComponent(uri) + dev('&'), { method: 'POST' }),
-    async upcoming() {
+    async upcoming(n = 10) {
       const r = await web('/me/player/queue');
       // Spotify pads a short queue by looping it (even with repeat off): stop
       // at the first song already listed, or at the one playing.
@@ -451,7 +480,7 @@ function spotifyBackend(onError) {
         seen.add(t.uri);
         out.push(t);
       }
-      return out.slice(0, 10).map((t) => asTrack(t)).filter(Boolean);
+      return out.slice(0, n).map((t) => asTrack(t)).filter(Boolean);
     },
     async devices() {
       const r = await web('/me/player/devices');
@@ -471,6 +500,12 @@ function spotifyBackend(onError) {
         } catch { /* not in that context: play the list */ }
       }
       await atSong(() => put({ uris: uris.slice(0, 50) }));
+    }),
+    // A fixed list in this order: shuffle off first, or Spotify reorders it.
+    playOrder: (uris) => cmd(async () => {
+      if (state.shuffle) await shuffleCall(false).catch(() => {});
+      await web('/me/player/play' + dev('?'), { method: 'PUT', body: JSON.stringify({ uris: uris.slice(0, 100) }) });
+      setState({ shuffle: false });
     }),
     play: ({ contextUri, uris, offsetUri, total }, shuffle) => cmd(async () => {
       const body = contextUri ? { context_uri: contextUri } : { uris };

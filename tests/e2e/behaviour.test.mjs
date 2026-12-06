@@ -369,6 +369,21 @@ await test('music: tapping a song of the queue jumps straight to it', async () =
   assert.equal(await p.isVisible('#queue-count'), false, 'our list dropped when jumping past it');
 });
 
+await test('music: in a shuffled playlist, tapping a song of the queue keeps the order shown (no new shuffle)', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  await p.locator('#music-list .row', { hasText: 'Cuisine du dimanche' }).tap();
+  await p.tap('#detail-shuffle');
+  await p.tap('#queue-btn');
+  await p.waitForSelector('#queue-sheet .q-row.ro');
+  const before = (await p.locator('#queue-sheet .q-row.ro .tx b').allTextContents()).map((t) => t.trim());
+  await p.locator('#queue-sheet .q-row.ro').nth(2).tap();
+  await p.waitForFunction((t) => document.getElementById('now-title').textContent === t, before[2]);
+  await p.waitForTimeout(700);
+  const after = (await p.locator('#queue-sheet .q-row.ro .tx b').allTextContents()).map((t) => t.trim());
+  assert.deepEqual(after.slice(0, before.length - 3), before.slice(3), 'same order after the jump');
+});
+
 await test('player block on the home drives the music; strip only on recipe screens', async () => {
   const p = await newPage();
   const first = await p.textContent('#pb-title');

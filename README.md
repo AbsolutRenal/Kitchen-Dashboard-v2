@@ -152,7 +152,9 @@ what plays now, the songs you added (drag ≡ to reorder, ✕ to remove, « Tout
 retirer »), then what Spotify plays after. « Suivant » plays your songs first.
 Tap any song of the queue to jump straight to it: it starts at once, without
 passing through the songs before it (a playlist song starts inside its
-playlist, which goes on after it).
+playlist, which goes on after it). In a shuffled playlist the order shown is
+kept: the songs after it play as listed, then the rest of the playlist, with
+no new shuffle (the shuffle button goes off, since the order is now fixed).
 
 **Full screen**: tap the cover (or ⤢) for « En écoute » in big: the cover,
 title, artist and album on a background in the cover's colours, with the
@@ -309,7 +311,7 @@ bash tests/run-tests.sh
 
 This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 43 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 44 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the

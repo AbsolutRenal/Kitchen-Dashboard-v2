@@ -23,7 +23,7 @@ Tests: `tests/e2e/behaviour.test.mjs` (Chromium, 800×480, touch events).
 | M8 | Long press: menu (like, play next, add to queue, see artist / album; albums: add to queue, to my albums); a long press never plays or opens | « long press on a track … », « long press on an album … » |
 | M9 | Queue: ☰ with the count; ours first (≡ reorder, ✕ remove, Tout retirer), then Spotify's read only; Suivant plays ours, handed to Spotify one at a time | « long press on a track … queue sheet … » |
 | M10 | ♥ on every liked track and saved album in lists, search, albums and the queue; follows a like from the menu | « ♥ on every liked track … » |
-| M11 | Tapping a song of the queue starts it at once, never through the songs between (ours: one hand-over + one skip; Spotify's: play its context at that song, found by the song, never by its place in the list) | « tapping a song of the queue … » |
+| M11 | Tapping a song of the queue starts it at once, never through the songs between (ours: one hand-over + one skip; Spotify's: play its context at that song, found by the song, never by its place in the list). Shuffled: the order shown is kept (fixed list, shuffle off), never shuffled again | « tapping a song of the queue … », « in a shuffled playlist … » |
 | M2 | Tapping a playlist / album / artist opens its tracks, never plays | « Mes playlists by default; tapping a playlist opens … » |
 | M3 | Only a tapped track plays, inside the playlist / album it was tapped in | « a tapped track plays inside the playlist … » |
 | M4 | ▶ Lecture (in order) and ⤮ Aléatoire (shuffled) on a playlist / album / artist | « … Lecture plays it in order », « Aléatoire starts the playlist shuffled … » |
