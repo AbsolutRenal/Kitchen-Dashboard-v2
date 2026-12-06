@@ -8,6 +8,8 @@ import { initCook } from './cook.js';
 import { initTimers } from './timers.js';
 import { initPlayer } from './player.js';
 import { initMusic, playerError } from './music.js';
+import { initNowFull } from './nowfull.js';
+import { initQueue } from './queue.js';
 import { initDragScroll } from './dragscroll.js';
 import { initClearable } from './clearable.js';
 import { initWeather } from './weather.js';
@@ -27,4 +29,6 @@ initIdeas();
 nav.onChange(() => closeKeyboard());   // changing screen closes the keyboard
 await initPlayer({ onError: playerError });
 initMusic();
+initNowFull();
+initQueue();
 initNav();   // last: renders the first screen and notifies the modules

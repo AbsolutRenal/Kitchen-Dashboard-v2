@@ -21,7 +21,7 @@ function stopGlide() { if (glide) cancelAnimationFrame(glide); glide = 0; }
 function onDown(e) {
   stopGlide();
   if (e.pointerType !== 'mouse' || e.button !== 0) return;
-  if (e.target.closest('input, textarea, #keyboard')) return;
+  if (e.target.closest('input, textarea, #keyboard, [data-noscroll]')) return;
   const el = scrollable(e.target);
   if (!el) return;
   drag = { el, y: e.clientY, top: el.scrollTop, moved: false, samples: [[e.timeStamp, e.clientY]] };

@@ -30,8 +30,11 @@ needs a server on the Internet.
 | `recipe-text.js` | Pure text helpers: durations in steps, quantity scaling, ingredient names |
 | `cook.js` | Cooking mode: one step at a time, step timer, ingredients of the step, screen kept on (Wake Lock) |
 | `timers.js` | Several timers in localStorage, ring (Web Audio) + card on top until « Arrêter » |
-| `player.js` | Music state hub; Spotify back end (Web Playback SDK device + Web API commands, polling `/me/player`) or demo back end; device list (`GET /me/player/devices`) and transfer (`PUT /me/player`); commands go to the active device |
-| `music.js` | Music screen, shared controls (home block, strip), library and Spotify search by kind, device picker |
+| `player.js` | Music state hub; Spotify back end (Web Playback SDK device + Web API commands, polling `/me/player`) or demo back end; device list (`GET /me/player/devices`) and transfer (`PUT /me/player`); commands go to the active device; the dashboard queue (`enqueue`, `moveQueued`, `removeQueued`, fed to `POST /me/player/queue` one track at a time, 12 s before the end) and `upcoming()` (`GET /me/player/queue`) |
+| `music.js` | Music screen, shared controls (home block, strip), library and Spotify search by kind, device picker; long press wired to `ctxmenu.js` |
+| `queue.js` | Queue sheet (now, the dashboard's list with drag ≡ / ✕, then Spotify's) |
+| `ctxmenu.js` | Long-press menu (500 ms) on music rows; eats the click that ends the press |
+| `nowfull.js` | « En écoute » full screen (cover colours on a canvas), screen saver after 10 min idle while playing |
 | `clearable.js` | Round ✕ inside search fields, shown while they hold text |
 | `weather.js` | Home weather block |
 | `shopping.js` | Shopping list, « Aux courses » from a recipe, QR code |

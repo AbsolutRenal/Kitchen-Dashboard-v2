@@ -175,12 +175,15 @@
   <!-- ============================================================ music -->
   <section class="screen" id="s-music" data-screen="music">
     <div class="mus-left">
-      <div class="art" id="now-art"></div>
+      <div class="art" id="now-art" role="button" aria-label="Grand écran"><button class="expand" id="now-expand" type="button" aria-label="Grand écran"><svg viewBox="0 0 24 24"><path d="M14 4h6v6h-2V7.4l-4.3 4.3-1.4-1.4L16.6 6H14zM4 14h2v2.6l4.3-4.3 1.4 1.4L7.4 18H10v2H4z"/></svg></button></div>
     </div>
     <div class="mus-right">
       <div class="now-head">
         <span class="k" id="now-device">En écoute</span>
+        <div class="now-head-right">
+        <button class="dev-btn q-btn" id="queue-btn" type="button" aria-label="File d’attente" hidden><svg viewBox="0 0 24 24"><path d="M3 6h13v2H3zm0 5h13v2H3zm0 5h9v2H3zm15-1V9h2v6h3l-4 4-4-4z"/></svg><span class="q-count" id="queue-count" hidden>0</span></button>
         <button class="dev-btn" id="dev-btn" type="button" aria-haspopup="true" aria-expanded="false" hidden><span class="dev-ico" id="dev-ico">🔊</span><span id="dev-name">Choisir un appareil</span><span class="caret">▾</span></button>
+        </div>
       </div>
       <div class="card dev-pop" id="dev-pop" role="menu" hidden></div>
       <div class="now-title serif" id="now-title">Rien en cours</div>
@@ -202,8 +205,8 @@
         <input id="music-q" class="field" type="text" inputmode="none" data-kb placeholder="⌕ Titres, artistes, playlists…" aria-label="Rechercher de la musique">
         <div class="seg" id="music-kinds" role="group" aria-label="Type">
           <button type="button" data-kind="playlist" aria-pressed="true">Playlists</button>
-          <button type="button" data-kind="album" aria-pressed="false">Albums</button>
           <button type="button" data-kind="artist" aria-pressed="false">Artistes</button>
+          <button type="button" data-kind="album" aria-pressed="false">Albums</button>
           <button type="button" data-kind="track" aria-pressed="false">Titres</button>
         </div>
       </div>
@@ -233,6 +236,38 @@
 </div>
 
 <!-- A timer has finished: on top of everything, until « Arrêter ». -->
+<!-- Queue: « À suivre · ajoutés par toi » (kept by the dashboard) then Spotify's own. -->
+<div class="sheet-dim" id="queue-dim" hidden></div>
+<aside class="queue-sheet" id="queue-sheet" hidden aria-label="File d’attente">
+  <div class="qs-top"><h2 class="serif">File d’attente</h2><button class="round-x" id="queue-close" type="button" aria-label="Fermer">✕</button></div>
+  <div class="qs-body scroll" id="queue-body"></div>
+</aside>
+
+<!-- Long-press menu on a track, album, playlist or artist. -->
+<div class="sheet-dim ctx-dim" id="ctx-dim" hidden></div>
+<div class="ctx-menu" id="ctx-menu" role="menu" hidden></div>
+
+<!-- What is playing, full screen (also the screen saver after 10 min). -->
+<div class="nowfull" id="nowfull" hidden>
+  <div class="nf-art" id="nf-art"></div>
+  <div class="nf-side">
+    <div class="nf-head"><span class="nf-dev" id="nf-dev"></span><button class="round-x" id="nf-close" type="button" aria-label="Fermer">✕</button></div>
+    <div class="nf-txt" id="nf-txt">
+      <div class="nf-title serif" id="nf-title"></div>
+      <div class="nf-artist" id="nf-artist"></div>
+      <div class="nf-album" id="nf-album"></div>
+    </div>
+    <div class="nf-prog"><i id="nf-progress"></i></div>
+    <div class="nf-times"><span id="nf-cur">0:00</span><span id="nf-tot">0:00</span></div>
+    <div class="nf-ctl">
+      <button class="ctl" data-action="prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+      <button class="ctl pp" data-action="toggle" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path class="play-path" d="M8 5v14l11-7z"/></svg></button>
+      <button class="ctl" data-action="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+    </div>
+    <div class="nf-next" id="nf-next"></div>
+  </div>
+</div>
+
 <div class="alarm" id="alarm" hidden role="alertdialog" aria-label="Minuteur terminé">
   <div class="card">
     <div class="ring done"><span>00:00</span></div>

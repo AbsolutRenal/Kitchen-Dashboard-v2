@@ -18,6 +18,10 @@ Tests: `tests/e2e/behaviour.test.mjs` (Chromium, 800×480, touch events).
 | C21 | Docs aligned with the code | this folder, README, INSTALL |
 | M1 | Music list: Playlists / Albums / Artistes / Titres; empty search = mine, text = Spotify search of that kind | « Music tab: Albums, Artistes, Titres chips … », « search by kind … » |
 | M5 | The device button lists the Spotify devices (this dashboard first, the playing one ticked); a tap moves the sound there | « music: the device list sends the sound … » |
+| M6 | Chips: Playlists, Artistes, Albums, Titres | « chips in the order … » |
+| M7 | Cover / ⤢ opens « En écoute » full screen, follows the song, ✕ closes; screen saver after 10 min idle while playing, not when paused | « the cover opens … », « full screen opens by itself … » |
+| M8 | Long press: menu (like, play next, add to queue, see artist / album; albums: add to queue, to my albums); a long press never plays or opens | « long press on a track … », « long press on an album … » |
+| M9 | Queue: ☰ with the count; ours first (≡ reorder, ✕ remove, Tout retirer), then Spotify's read only; Suivant plays ours, handed to Spotify one at a time | « long press on a track … queue sheet … » |
 | M2 | Tapping a playlist / album / artist opens its tracks, never plays | « Mes playlists by default; tapping a playlist opens … » |
 | M3 | Only a tapped track plays, inside the playlist / album it was tapped in | « a tapped track plays inside the playlist … » |
 | M4 | ▶ Lecture (in order) and ⤮ Aléatoire (shuffled) on a playlist / album / artist | « … Lecture plays it in order », « Aléatoire starts the playlist shuffled … » |

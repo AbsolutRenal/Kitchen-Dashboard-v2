@@ -5,7 +5,7 @@
 //    same controls also drive the phone or a Raspotify device (ADR-002 plan B).
 //  - Demo: fake tracks, to see and test the player without Spotify (rule C16).
 const listeners = new Set();
-let state = { known: false, isPlaying: false, title: '', artist: '', art: '', position: 0, duration: 0, contextUri: null, trackUri: null, shuffle: false, device: null, at: Date.now() };
+let state = { known: false, isPlaying: false, title: '', artist: '', album: '', art: '', position: 0, duration: 0, contextUri: null, trackUri: null, shuffle: false, device: null, at: Date.now() };
 let backend = null;
 export let status = 'loading';   // loading | demo | connected | disconnected | unconfigured
 export let missingScopes = [];   // Spotify permissions the saved login lacks (V1 login)
@@ -19,15 +19,101 @@ function livePosition() {
 }
 
 function setState(patch) {
+  const before = state.trackUri;
   state = { ...state, ...patch, at: Date.now() };
+  if (state.trackUri !== before) trackChanged();
   const s = getState();
   listeners.forEach((fn) => fn(s));
 }
 // Progress is extrapolated client side, once per second (spec 7).
-setInterval(() => { if (state.isPlaying) listeners.forEach((fn) => fn(getState())); }, 1000);
+setInterval(() => {
+  if (state.isPlaying) listeners.forEach((fn) => fn(getState()));
+  tickQueue();
+}, 1000);
+
+// ============================================================ dashboard queue
+// « À suivre · ajoutés par toi ». Spotify's API can add to its queue but not
+// remove or reorder, so the dashboard keeps this list itself and hands Spotify
+// one track at a time, a few seconds before the end of the playing one, on
+// whatever device plays (Pi, TV, Mac…). Until then a track can be removed or
+// moved. The one handed over (fed) is locked: it is in Spotify's queue.
+const QKEY = 'kd.upnext';
+const FEED_MS = 12_000;
+let upNext = [];
+let fed = null;            // uri handed to Spotify, not playing yet
+try { ({ upNext = [], fed = null } = JSON.parse(localStorage.getItem(QKEY)) || {}); } catch { /* fresh */ }
+const queueListeners = new Set();
+const slim = (t) => ({ uri: t.uri, name: t.name, sub: t.sub || '', image: t.image || '', duration: t.duration || 0 });
+
+export const getUpNext = () => upNext.slice();
+export const fedUri = () => fed;
+export function onQueue(fn) { queueListeners.add(fn); }
+function queueChanged() {
+  localStorage.setItem(QKEY, JSON.stringify({ upNext, fed }));
+  queueListeners.forEach((fn) => fn(getUpNext()));
+}
+const firstFree = () => (fed && upNext[0]?.uri === fed ? 1 : 0);
+/** Add tracks at the end, or right after the playing one (next: true). */
+export function enqueue(tracks, { next = false } = {}) {
+  const list = tracks.filter((t) => t?.uri && !t.uri.startsWith('spotify:local:')).map(slim);
+  if (!list.length) return 0;
+  const at = next ? firstFree() : upNext.length;
+  upNext = [...upNext.slice(0, at), ...list, ...upNext.slice(at)];
+  queueChanged();
+  return list.length;
+}
+export function removeQueued(i) {
+  if (i < firstFree() || i >= upNext.length) return;
+  upNext.splice(i, 1);
+  queueChanged();
+}
+export function moveQueued(from, to) {
+  const min = firstFree();
+  if (from < min || to < min || from >= upNext.length) return;
+  const [t] = upNext.splice(from, 1);
+  upNext.splice(Math.min(to, upNext.length), 0, t);
+  queueChanged();
+}
+export function clearQueue() {
+  upNext = upNext.slice(0, firstFree());
+  queueChanged();
+}
+/** What Spotify will play after (its own queue, then the playlist), without our list. */
+export async function upcoming() {
+  if (!backend) return [];
+  let list = [];
+  try { list = await backend.upcoming(); } catch { return []; }
+  if (fed) { const i = list.findIndex((t) => t.uri === fed); if (i >= 0) list.splice(i, 1); }
+  return list;
+}
+
+async function feed() {
+  const t = upNext[0];
+  if (!t || fed || !backend) return;
+  fed = t.uri;
+  queueChanged();
+  try { await backend.queue(t.uri); } catch (e) { fed = null; queueChanged(); throw e; }
+}
+function tickQueue() {
+  if (!backend || fed || !upNext.length || !state.known || !state.isPlaying) return;
+  if (state.duration - livePosition() > FEED_MS) return;
+  feed().catch(() => {});
+}
+function trackChanged() {
+  if (fed && state.trackUri === fed) {   // the handed-over track plays: it leaves our list
+    upNext = upNext.filter((t, i) => !(i === 0 && t.uri === fed));
+    fed = null;
+    queueChanged();
+  }
+}
 
 export const toggle = () => backend?.toggle();
-export const next = () => backend?.next();
+// « Suivant » plays our list first: hand its first track over, then skip.
+export const next = async () => {
+  if (!backend) return;
+  if (upNext.length && !fed) { try { await feed(); } catch { /* skip anyway */ } }
+  return backend.next();
+};
 export const prev = () => backend?.prev();
 export const setVolume = (pct) => backend?.setVolume(pct);
 export const setShuffle = (on) => backend?.setShuffle(on);
@@ -66,7 +152,12 @@ const DEMO_TRACKS = [
   kind: 'track', id: 't' + i, uri: 'demo:track:' + i, name: title, title, album: al, artist: DEMO_ARTISTS[DEMO_ALBUMS[al].artist].name,
   duration: sec * 1000, art: DEMO_ALBUMS[al].image, image: DEMO_ALBUMS[al].image, contextUri: DEMO_ALBUMS[al].uri,
 }));
-DEMO_TRACKS.forEach((t) => { t.sub = t.artist; });
+DEMO_TRACKS.forEach((t) => {
+  t.sub = t.artist;
+  t.goAlbum = DEMO_ALBUMS[t.album];
+  t.goArtist = DEMO_ARTISTS[DEMO_ALBUMS[t.album].artist];
+});
+DEMO_ALBUMS.forEach((a) => { a.goArtist = DEMO_ARTISTS[a.artist]; });
 const DEMO_PLAYLISTS = [['Cuisine du dimanche', [0, 1, 2, 3, 4, 5, 6, 7]], ['Apéro', [7, 3, 1, 5]], ['Jazz en cuisine', [0, 4, 2]]]
   .map(([name, tracks], i) => ({ kind: 'playlist', id: 'p' + i, uri: 'demo:playlist:' + i, name, tracks, sub: tracks.length + ' titres', image: cover(i + 1, '♫') }));
 const DEMO_LIKED = [3, 0, 5];
@@ -86,18 +177,25 @@ const DEMO_DEVICES = [
   { id: 'sono', name: 'Enceinte salon', type: 'Speaker' },
 ];
 
+const DEMO_SAVED_ALBUMS = new Set();
+
 function demoBackend() {
   let queue = [0], pos = 0, endTimer, active = 'kd';
+  let queued = [];   // Spotify's own queue (track indexes), played before the list goes on
   const deviceOf = (id) => { const d = DEMO_DEVICES.find((x) => x.id === id); return { id: d.id, name: d.name, type: d.type, self: !!d.self }; };
-  const load = (p, playing) => {
-    pos = (p + queue.length) % queue.length;
-    const t = DEMO_TRACKS[queue[pos]];
-    setState({ known: true, isPlaying: playing, title: t.title, artist: t.artist, art: t.art, position: 0, duration: t.duration, trackUri: t.uri });
+  const show = (i, playing) => {
+    const t = DEMO_TRACKS[i];
+    setState({ known: true, isPlaying: playing, title: t.title, artist: t.artist, album: DEMO_ALBUMS[t.album].name, art: t.art, position: 0, duration: t.duration, trackUri: t.uri });
     schedule();
   };
+  const load = (p, playing) => {
+    pos = (p + queue.length) % queue.length;
+    show(queue[pos], playing);
+  };
+  const advance = () => (queued.length ? show(queued.shift(), true) : load(pos + 1, true));
   const schedule = () => {
     clearTimeout(endTimer);
-    if (state.isPlaying) endTimer = setTimeout(() => load(pos + 1, true), state.duration - livePosition());
+    if (state.isPlaying) endTimer = setTimeout(advance, state.duration - livePosition());
   };
   const shuffled = (list, first) => {
     const rest = list.filter((x) => x !== first).sort(() => Math.random() - 0.5);
@@ -118,7 +216,9 @@ function demoBackend() {
   };
   return {
     toggle() { setState({ isPlaying: !state.isPlaying, position: livePosition() }); schedule(); },
-    next() { load(pos + 1, true); },
+    next() { advance(); },
+    queue(uri) { queued.push(byUri(uri)); (window.kdDemoQueued ||= []).push(uri); },
+    upcoming: () => [...queued, ...queue.slice(pos + 1), ...queue.slice(0, pos)].slice(0, 10).map((i) => DEMO_TRACKS[i]),
     prev() { livePosition() > 3000 ? load(pos, true) : load(pos - 1, true); },
     setVolume(pct) { (window.kdDemoVolumes ||= []).push(pct); },   // read by the e2e tests
     setShuffle(on) { setState({ shuffle: on }); },
@@ -129,8 +229,9 @@ function demoBackend() {
       start(list, contextUri || null, first, sh);
     },
     library: (kind) => (kind === 'track' ? DEMO_LIKED.map((i) => DEMO_TRACKS[i]) : pick(kind, '')),
-    isSaved: (uri) => DEMO_LIKED.includes(byUri(uri)),
+    isSaved: (uri) => (uri.includes(':album:') ? DEMO_SAVED_ALBUMS.has(uri) : DEMO_LIKED.includes(byUri(uri))),
     setSaved(uri, on) {
+      if (uri.includes(':album:')) return on ? DEMO_SAVED_ALBUMS.add(uri) : DEMO_SAVED_ALBUMS.delete(uri);
       const i = byUri(uri), at = DEMO_LIKED.indexOf(i);
       if (on && at < 0) DEMO_LIKED.unshift(i);
       if (!on && at >= 0) DEMO_LIKED.splice(at, 1);
@@ -149,12 +250,17 @@ function demoBackend() {
 // ==================================================================== spotify
 const artistsOf = (t) => (t.artists || (t.show ? [t.show] : [])).map((a) => a.name).join(', ');
 const img = (images, small) => (small ? images?.at(-1)?.url : images?.[0]?.url) || '';
+const asArtist = (a) => a && { kind: 'artist', id: a.id, uri: a.uri, name: a.name, sub: 'Artiste', image: img(a.images, true) };
+const asAlbum = (a) => a && {
+  kind: 'album', id: a.id, uri: a.uri, name: a.name, sub: (a.artists || []).map((x) => x.name).join(', '), image: img(a.images, true),
+  goArtist: a.artists?.[0]?.id ? asArtist(a.artists[0]) : null,
+};
 const asTrack = (t, album) => t && {
   kind: 'track', id: t.id, uri: t.uri, name: t.name, sub: artistsOf(t), duration: t.duration_ms || 0,
   image: img((t.album || album)?.images, true) || img(t.images, true), contextUri: (t.album || album)?.uri || null,
+  goAlbum: (t.album || album)?.id ? asAlbum(t.album || album) : null,
+  goArtist: t.artists?.[0]?.id ? asArtist(t.artists[0]) : null,
 };
-const asAlbum = (a) => a && { kind: 'album', id: a.id, uri: a.uri, name: a.name, sub: (a.artists || []).map((x) => x.name).join(', '), image: img(a.images, true) };
-const asArtist = (a) => a && { kind: 'artist', id: a.id, uri: a.uri, name: a.name, sub: 'Artiste', image: img(a.images, true) };
 // 2026 API change: playlist "tracks" became "items"; read both.
 const asPlaylist = (p) => p && {
   kind: 'playlist', id: p.id, uri: p.uri, name: p.name, image: img(p.images),
@@ -201,7 +307,7 @@ function spotifyBackend(onError) {
     if (!p || !p.item) return setState({ known: false, isPlaying: false, device: asDevice(p?.device) || null });
     const t = p.item;
     setState({
-      known: true, isPlaying: p.is_playing, title: t.name, artist: artistsOf(t),
+      known: true, isPlaying: p.is_playing, title: t.name, artist: artistsOf(t), album: t.album?.name || t.show?.name || '',
       art: t.album?.images?.[0]?.url || t.images?.[0]?.url || '',
       position: p.progress_ms || 0, duration: t.duration_ms || 0, contextUri: p.context?.uri || null,
       trackUri: t.uri, shuffle: !!p.shuffle_state, device: asDevice(p.device),
@@ -227,7 +333,7 @@ function spotifyBackend(onError) {
       if (!s) return;
       const t = s.track_window.current_track;
       setState({
-        known: true, isPlaying: !s.paused, title: t.name, artist: t.artists.map((a) => a.name).join(', '),
+        known: true, isPlaying: !s.paused, title: t.name, artist: t.artists.map((a) => a.name).join(', '), album: t.album?.name || '',
         art: t.album.images[0]?.url || '', position: s.position, duration: s.duration, contextUri: s.context?.uri || null,
         trackUri: t.uri, shuffle: !!s.shuffle,
       });
@@ -261,6 +367,11 @@ function spotifyBackend(onError) {
     // Since February 2026 saving goes through the generic /me/library (uris=…).
     isSaved: async (uri) => !!(await web('/me/library/contains?uris=' + encodeURIComponent(uri)))?.[0],
     setSaved: (uri, on) => web('/me/library?uris=' + encodeURIComponent(uri), { method: on ? 'PUT' : 'DELETE' }),
+    queue: (uri) => web('/me/player/queue?uri=' + encodeURIComponent(uri) + dev('&'), { method: 'POST' }),
+    async upcoming() {
+      const r = await web('/me/player/queue');
+      return (r?.queue || []).slice(0, 10).map((t) => asTrack(t)).filter(Boolean);
+    },
     async devices() {
       const r = await web('/me/player/devices');
       return (r?.devices || []).filter((d) => d.id).map(asDevice);

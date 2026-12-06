@@ -97,7 +97,32 @@ await shot('10-music');
 await p.tap('#dev-btn');                              // where the sound plays
 await p.waitForSelector('#dev-pop .dev-row');
 await shot('15-music-devices');
-await p.touchscreen.tap(140, 300);
+await p.touchscreen.tap(140, 430);
+await p.tap('#now-expand');                           // « En écoute » full screen
+await p.waitForSelector('#nowfull:not([hidden])');
+await p.waitForTimeout(500);
+await shot('16-music-fullscreen');
+await p.tap('#nf-close');
+const hold = async (loc) => {                         // long press
+  const b = await loc.boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up();
+  await p.waitForSelector('#ctx-menu:not([hidden]) .ctx-it');
+};
+await p.locator('#music-list .row').first().tap();
+await p.waitForSelector('#music-detail-head:not([hidden])');
+const tracks = p.locator('#music-list .row');
+await hold(tracks.nth(2));
+await shot('18-music-menu');
+await p.locator('#ctx-menu .ctx-it', { hasText: 'Ajouter à la file' }).tap();
+await hold(tracks.nth(4));
+await p.locator('#ctx-menu .ctx-it', { hasText: 'Ajouter à la file' }).tap();
+await hold(tracks.nth(5));
+await p.locator('#ctx-menu .ctx-it', { hasText: 'Lire ensuite' }).tap();
+await p.tap('#queue-btn');
+await p.waitForSelector('#queue-sheet .q-row.ro');
+await shot('17-music-queue');
+await p.tap('#queue-close');
+await p.tap('#music-back');
 
 // shopping list (ingredients of the ratatouille + one typed item), then ideas
 await p.tap('#back');

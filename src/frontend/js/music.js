@@ -10,6 +10,8 @@
 import { $, el, thumb, toast, fmtTime } from './util.js';
 import * as player from './player.js';
 import * as nav from './nav.js';
+import { initLongPress, closeMenu } from './ctxmenu.js';
+import { closeQueue } from './queue.js';
 
 const PLAY = 'M8 5v14l11-7z';
 const PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z';
@@ -120,6 +122,7 @@ function row(item, onTap, { num } = {}) {
     item.kind !== 'track' ? el('div', { class: 'chev', textContent: '›' }) : null);
   r.dataset.uri = item.uri;
   r.dataset.kind = item.kind;
+  r.kdItem = item;          // for the long-press menu
   r.addEventListener('click', onTap);
   return r;
 }
@@ -307,6 +310,11 @@ export function initMusic() {
   $('volume').addEventListener('change', sendVolume);
   $('now-like').addEventListener('click', toggleLike);
   $('dev-btn').addEventListener('click', openDevices);
+  initLongPress({
+    itemOf: (r) => r.kdItem,
+    openDetail: (item) => { if (nav.current() !== 'music') nav.go('music'); openDetail(item); },
+    onLiked: () => { likeUri = undefined; cache.delete('l:track'); cache.delete('l:album'); renderState(player.getState()); },
+  });
   document.addEventListener('pointerdown', (e) => {
     if (!$('dev-pop').hidden && !e.target.closest('#dev-pop, #dev-btn')) closeDevices();
   });
@@ -324,7 +332,7 @@ export function initMusic() {
   player.subscribe(renderState);
   nav.onChange((screen) => {
     if (screen === 'music') refresh();
-    else closeDevices();
+    else { closeDevices(); closeMenu(); closeQueue(); }
     renderState(player.getState());   // strip shown or not
   });
 }

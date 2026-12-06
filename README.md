@@ -135,16 +135,36 @@ screen shows what is playing, with:
   devices (this dashboard, your Mac, your phone, a speaker…). Tap one and the
   music moves there, still playing. Bring it back to the dashboard the same way.
 
-Below that, you can browse **your** playlists, albums, followed artists or
+Below that, you can browse **your** playlists, followed artists, albums or
 liked songs, or search all of Spotify by kind. Opening a playlist or an album
 lists its songs without playing anything yet. « Lecture » plays it in order,
 « Aléatoire » shuffles it, and tapping a song plays from that song.
+
+**Press and hold** a song, album, playlist or artist for a small menu: ♥ like
+(or add the album to your albums), « Lire ensuite », « Ajouter à la file »,
+play or shuffle it, or jump to its artist or album.
+
+**The queue** (☰ at the top right, with the number of songs waiting) shows
+what plays now, the songs you added (drag ≡ to reorder, ✕ to remove, « Tout
+retirer »), then what Spotify plays after. « Suivant » plays your songs first.
+
+**Full screen**: tap the cover (or ⤢) for « En écoute » in big: the cover,
+title, artist and album on a background in the cover's colours, with the
+controls and what comes next. It follows each new song, and opens by itself
+as a screen saver after 10 minutes without a touch while music plays (not in
+cooking mode). ✕, a tap outside the controls or a swipe down closes it.
 
 | Library | Inside a playlist |
 |---|---|
 | ![Music](docs/screenshots/10-music.jpg) | ![Playlist](docs/screenshots/11-music-playlist.jpg) |
 
-![Choosing where the sound plays](docs/screenshots/15-music-devices.jpg)
+| Where the sound plays | Long press on a song |
+|---|---|
+| ![Devices](docs/screenshots/15-music-devices.jpg) | ![Menu](docs/screenshots/18-music-menu.jpg) |
+
+| Queue | Full screen / screen saver |
+|---|---|
+| ![Queue](docs/screenshots/17-music-queue.jpg) | ![Full screen](docs/screenshots/16-music-fullscreen.jpg) |
 
 On the other screens, the music shrinks to a small strip at the bottom left.
 
@@ -193,7 +213,10 @@ flowchart LR
   the Web API, so the same buttons drive the Pi or any other device
   ([ADR-002](docs/decisions/ADR-002-spotify-audio.md)). The device list is
   `GET /me/player/devices`; choosing one is `PUT /me/player` (transfer,
-  playing kept), and new playback goes to the active device. The code follows the
+  playing kept), and new playback goes to the active device. The API can
+  add to Spotify's queue but not remove or reorder, so the dashboard keeps
+  « your » queue itself (in the browser) and hands Spotify one song at a
+  time, 12 s before the end of the playing one, on whatever device plays. The code follows the
   February 2026 Web API changes: the generic `/me/library` endpoint and
   playlist `items`.
 - **Recipe ideas:** the backend calls Claude (`claude-opus-5-5`, low effort,
@@ -229,6 +252,9 @@ flowchart LR
 | `timers.js` | Several timers, ringing, the alarm card |
 | `player.js` | Music state; Spotify back end or demo back end |
 | `music.js` | Music screen, shared controls, library, search, ♥, live volume, device list |
+| `queue.js` | Queue sheet: now, « ajoutés par toi » (drag to reorder, remove), then Spotify's |
+| `ctxmenu.js` | Long-press menu on songs, albums, playlists, artists |
+| `nowfull.js` | « En écoute » full screen and the 10-minute screen saver |
 | `weather.js` | Weather block on the home (WMO codes → French label and icon) |
 | `shopping.js` | Shopping list screen, « Aux courses » from a recipe, QR code |
 | `ideas.js` | Ideas screen: fridge, wishes, Claude's ideas → recipe search |
@@ -276,7 +302,7 @@ bash tests/run-tests.sh
 
 This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 36 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 41 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the

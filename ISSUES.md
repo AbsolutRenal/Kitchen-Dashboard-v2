@@ -24,6 +24,15 @@ risk; close it with the commit and the test that proves the fix.
   as text to copy and paste. Still to try: the phone camera offers to copy
   it; the cost line counts the real usage after a request.
 
+### MUSIC-002 Queue, long press and full screen not yet tried with the real Spotify
+- Built Dec 6 2026 and tested with the demo music only. To check on the Pi:
+  « Ajouter à la file » then « Suivant » plays it (`POST /me/player/queue`),
+  the list keeps going on the TV after a device change, « Puis, sur
+  Spotify » shows the real queue, and the full screen takes the cover's
+  colours (needs CORS on Spotify's images, else a neutral sage background).
+- Known limit: if songs are skipped very fast from another device's remote,
+  a song of « your » queue can come after a playlist song instead of before.
+
 ## Closed
 
 ### SPOTIFY-001 New music features not yet tried with the real Spotify account

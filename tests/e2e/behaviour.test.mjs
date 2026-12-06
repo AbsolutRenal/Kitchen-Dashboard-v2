@@ -27,6 +27,15 @@ async function test(name, fn) {
   while (openContexts.length) await openContexts.pop().close();
 }
 const box = (p, sel) => p.locator(sel).boundingBox();
+/** Press and hold (mouse pointer, like the Pi's touch screen in some setups). */
+async function longPress(p, locator, ms = 650) {
+  const b = await locator.boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down();
+  await p.waitForTimeout(ms);
+  await p.mouse.up();
+}
+const menuItem = (p, text) => p.locator('#ctx-menu .ctx-it', { hasText: text });
 
 // clean favourites
 for (const f of await (await fetch(APP + 'api/favourites')).json())
@@ -167,13 +176,117 @@ await test('music: the device list sends the sound to another Spotify device (Ma
   await p.tap('#dev-btn');
   await p.waitForSelector('#dev-pop .dev-row.on');
   assert.match(await p.textContent('#dev-pop .dev-row.on'), /Ordinateur du salon/);
-  await p.touchscreen.tap(140, 300);   // on the cover, outside the list
+  await p.touchscreen.tap(140, 430);   // under the cover, outside the list
   assert.equal(await p.isVisible('#dev-pop'), false);
   // and back to the dashboard
   await p.tap('#dev-btn');
   await p.locator('#dev-pop .dev-row', { hasText: 'Ce tableau de bord' }).tap();
   assert.deepEqual(await p.evaluate(() => window.kdDemoTransfers), ['mac', 'kd']);
   assert.match(await p.textContent('#dev-btn'), /Ce tableau de bord/);
+});
+
+await test('music: chips in the order Playlists, Artistes, Albums, Titres', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  assert.deepEqual(await p.locator('#music-kinds button').allTextContents(), ['Playlists', 'Artistes', 'Albums', 'Titres']);
+});
+
+await test('music: the cover opens « En écoute » full screen, which follows the song; ✕ closes it', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  await p.tap('#now-expand');
+  await p.waitForSelector('#nowfull:not([hidden])');
+  assert.equal(await p.textContent('#nf-title'), await p.textContent('#now-title'));
+  assert.match(await p.textContent('#nf-album'), /\S/, 'album shown');
+  assert.match(await p.textContent('#nf-dev'), /Ce tableau de bord/);
+  const first = await p.textContent('#nf-title');
+  await p.tap('#nowfull [data-action=next]');
+  await p.waitForFunction((t) => document.getElementById('nf-title').textContent !== t, first);
+  assert.equal(await p.textContent('#nf-title'), await p.textContent('#now-title'));
+  await p.tap('#nf-close');
+  assert.equal(await p.isVisible('#nowfull'), false);
+});
+
+await test('music: full screen opens by itself after 10 minutes without a touch while music plays', async () => {
+  const p = await newPage(APP + '?demo=1', { clock: true });
+  await p.clock.runFor(9 * 60_000);
+  assert.equal(await p.isVisible('#nowfull'), false, 'not before 10 min');
+  await p.clock.runFor(70_000);
+  await p.waitForSelector('#nowfull:not([hidden])');
+  await p.tap('#nf-close');
+  await p.tap('[data-action=toggle]');                 // paused: no screen saver
+  await p.clock.runFor(11 * 60_000);
+  assert.equal(await p.isVisible('#nowfull'), false, 'not while paused');
+});
+
+await test('music: long press on a track → add to the queue / play next; the queue sheet removes, reorders, and Suivant plays it', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  await p.locator('#music-list .row').first().tap();          // a playlist
+  await p.waitForSelector('#music-detail-head:not([hidden])');
+  await p.waitForSelector('#music-list .row');
+  const rows = p.locator('#music-list .row');
+  const before = await p.textContent('#now-title');
+  const names = (await rows.locator('.t').allTextContents()).map((t) => t.trim());
+  await longPress(p, rows.nth(2));
+  await p.waitForSelector('#ctx-menu:not([hidden])');
+  assert.equal(await p.textContent('#now-title'), before, 'a long press does not play');
+  assert.equal((await p.textContent('#ctx-menu .ctx-hd b')).trim(), names[2]);
+  await menuItem(p, 'Ajouter à la file').tap();
+  assert.equal(await p.isVisible('#ctx-menu'), false);
+  assert.equal(await p.textContent('#queue-count'), '1');
+  await longPress(p, rows.nth(4));
+  await menuItem(p, 'Ajouter à la file').tap();
+  await longPress(p, rows.nth(5));
+  await menuItem(p, 'Lire ensuite').tap();                   // goes first
+  assert.equal(await p.textContent('#queue-count'), '3');
+  await p.tap('#queue-btn');
+  await p.waitForSelector('#queue-sheet:not([hidden]) .q-row.mine');
+  const order = async () => (await p.locator('#queue-sheet .q-row.mine .tx b').allTextContents()).map((t) => t.trim());
+  assert.deepEqual(await order(), [names[5], names[2], names[4]]);
+  assert.match(await p.textContent('#queue-sheet .q-row.now'), new RegExp(before));
+  await p.waitForSelector('#queue-sheet .q-row.ro');            // then Spotify's own (read only)
+  // drag the last one to the top
+  const handles = p.locator('#queue-sheet .q-row.mine .h');
+  const last = await handles.nth(2).boundingBox(), top = await handles.nth(0).boundingBox();
+  await p.mouse.move(last.x + last.width / 2, last.y + last.height / 2);
+  await p.mouse.down();
+  for (let i = 1; i <= 8; i++) await p.mouse.move(last.x + last.width / 2, last.y + (top.y - 10 - last.y) * i / 8);
+  await p.mouse.up();
+  assert.deepEqual(await order(), [names[4], names[5], names[2]], 'dragged: ' + (await order()).join(', '));
+  // ✕ removes
+  await p.locator('#queue-sheet .q-row.mine .del').nth(1).tap();
+  assert.deepEqual(await order(), [names[4], names[2]]);
+  assert.equal(await p.textContent('#queue-count'), '2');
+  await p.tap('#queue-close');
+  // Suivant plays our list first
+  await p.tap('#s-music [data-action=next]');
+  await p.waitForFunction((t) => document.getElementById('now-title').textContent === t, names[4]);
+  assert.equal(await p.textContent('#queue-count'), '1');
+  assert.deepEqual(await p.evaluate(() => window.kdDemoQueued.length), 1, 'handed to Spotify one at a time');
+  await p.tap('#queue-btn');
+  await p.locator('#queue-clear').tap();
+  assert.equal(await p.isVisible('#queue-count'), false, 'no badge when empty');
+});
+
+await test('music: long press on an album → add the album to the queue, add to my albums, see the artist', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  await p.tap('#music-kinds [data-kind=album]');
+  await p.waitForSelector('#music-list .row');
+  const album = p.locator('#music-list .row').first();
+  await longPress(p, album);
+  await p.waitForSelector('#ctx-menu:not([hidden])');
+  assert.equal(await p.isVisible('#music-detail-head'), false, 'the album did not open');
+  await menuItem(p, 'Ajouter l’album à la file').tap();
+  assert.ok(Number(await p.textContent('#queue-count')) >= 1);
+  await longPress(p, album);
+  await menuItem(p, 'Ajouter à mes albums').tap();
+  await longPress(p, album);
+  await p.waitForSelector('#ctx-menu .ctx-it >> text=Retirer de mes albums');
+  await menuItem(p, 'Voir l’artiste').tap();
+  await p.waitForSelector('#music-detail-head:not([hidden])');
+  assert.equal(await p.textContent('#music-label'), 'Artiste');
 });
 
 await test('player block on the home drives the music; strip only on recipe screens', async () => {
