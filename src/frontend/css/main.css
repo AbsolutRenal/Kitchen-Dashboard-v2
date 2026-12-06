@@ -297,7 +297,8 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 .row .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .dur, .row .chev { color: var(--muted); font-size: 12px; flex: none; }
 /* fixed width, right-aligned: the ♥ before it lines up on every row */
-.row .dur { width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
+.row .dur { width: 31px; text-align: right; font-variant-numeric: tabular-nums; }
+.row .liked + .dur { margin-left: -5px; }   /* ♥ close to the duration: more room for the title */
 .connect { grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--muted); line-height: 1.7; }
 .connect a { color: var(--sage); font-weight: 600; text-decoration: none; display: inline-block; padding: 10px; }
 
@@ -460,6 +461,9 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 .nf-ctl .ctl { width: 52px; height: 52px; color: #f4f1ea; }
 .nf-ctl .ctl svg { width: 24px; height: 24px; }
 .nf-ctl .ctl:active { background: rgba(255, 255, 255, 0.14); }
+.nf-ctl .ctl.like { color: #f4f1ea; }
+.nf-ctl .ctl.like.on { color: #e8a07f; }
+.nf-ctl .nf-spacer { width: 52px; flex: none; }
 .nf-ctl .ctl.pp { width: 64px; height: 64px; background: #f4f1ea; color: var(--nf-b, #2c3f36); }
 .nf-next { margin-top: auto; padding-top: 10px; font-size: 12.5px; opacity: 0.6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 18px; }
 

@@ -102,7 +102,7 @@ await p.tap('#now-expand');                           // « En écoute » full s
 await p.waitForSelector('#nowfull:not([hidden])');
 await p.waitForTimeout(500);
 await shot('16-music-fullscreen');
-await p.tap('#nf-close');
+await p.tap('#nf-title');
 const hold = async (loc) => {                         // long press
   const b = await loc.boundingBox();
   await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await p.waitForTimeout(650); await p.mouse.up();

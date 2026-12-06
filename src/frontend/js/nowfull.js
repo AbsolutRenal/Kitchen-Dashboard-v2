@@ -88,8 +88,7 @@ function render(s) {
 
 export function initNowFull() {
   $('now-art').addEventListener('click', openFull);   // the cover or its ⤢ button
-  $('nf-close').addEventListener('click', closeFull);
-  // A tap outside the controls, or a swipe down, closes it.
+  // A tap anywhere but on the controls, or a swipe down, closes it (no ✕).
   let y0 = null;
   $('nowfull').addEventListener('pointerdown', (e) => { y0 = e.clientY; });
   $('nowfull').addEventListener('pointerup', (e) => {
@@ -97,7 +96,7 @@ export function initNowFull() {
     y0 = null;
   });
   $('nowfull').addEventListener('click', (e) => {
-    if (!e.target.closest('.nf-ctl, .nf-head')) closeFull();
+    if (!e.target.closest('.nf-ctl .ctl')) closeFull();
   });
   player.subscribe(render);
   player.onQueue(() => refreshNext(false));

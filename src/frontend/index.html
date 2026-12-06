@@ -251,7 +251,7 @@
 <div class="nowfull" id="nowfull" hidden>
   <div class="nf-art" id="nf-art"></div>
   <div class="nf-side">
-    <div class="nf-head"><span class="nf-dev" id="nf-dev"></span><button class="round-x" id="nf-close" type="button" aria-label="Fermer">✕</button></div>
+    <div class="nf-head"><span class="nf-dev" id="nf-dev"></span></div>
     <div class="nf-txt" id="nf-txt">
       <div class="nf-title serif" id="nf-title"></div>
       <div class="nf-artist" id="nf-artist"></div>
@@ -260,9 +260,11 @@
     <div class="nf-prog"><i id="nf-progress"></i></div>
     <div class="nf-times"><span id="nf-cur">0:00</span><span id="nf-tot">0:00</span></div>
     <div class="nf-ctl">
+      <button class="ctl toggle like" id="nf-like" type="button" aria-pressed="false" aria-label="Ajouter aux titres likés" hidden><svg viewBox="0 0 24 24"><path d="M12 20.3 10.6 19C5.4 14.4 2 11.3 2 7.5 2 4.4 4.4 2 7.5 2c1.7 0 3.4.8 4.5 2.1C13.1 2.8 14.8 2 16.5 2 19.6 2 22 4.4 22 7.5c0 3.8-3.4 6.9-8.6 11.5z"/></svg></button>
       <button class="ctl" data-action="prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
       <button class="ctl pp" data-action="toggle" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path class="play-path" d="M8 5v14l11-7z"/></svg></button>
       <button class="ctl" data-action="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+      <span class="nf-spacer"></span>
     </div>
     <div class="nf-next" id="nf-next"></div>
   </div>

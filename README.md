@@ -149,14 +149,16 @@ play or shuffle it, or jump to its artist or album.
 **The queue** (☰ at the top right, with the number of songs waiting) shows
 what plays now, the songs you added (drag ≡ to reorder, ✕ to remove, « Tout
 retirer »), then what Spotify plays after. « Suivant » plays your songs first.
-Tap any song of the queue to jump straight to it (the songs before it are
-skipped).
+Tap any song of the queue to jump straight to it: it starts at once, without
+passing through the songs before it (a playlist song starts inside its
+playlist, which goes on after it).
 
 **Full screen**: tap the cover (or ⤢) for « En écoute » in big: the cover,
 title, artist and album on a background in the cover's colours, with the
 controls and what comes next. It follows each new song, and opens by itself
 as a screen saver after 10 minutes without a touch while music plays (not in
-cooking mode). ✕, a tap outside the controls or a swipe down closes it.
+cooking mode). A ♥ likes or unlikes the song. A tap anywhere but on the
+controls, or a swipe down, closes it.
 
 | Library | Inside a playlist |
 |---|---|

@@ -203,7 +203,14 @@ await test('music: the cover opens « En écoute » full screen, which follows t
   await p.tap('#nowfull [data-action=next]');
   await p.waitForFunction((t) => document.getElementById('nf-title').textContent !== t, first);
   assert.equal(await p.textContent('#nf-title'), await p.textContent('#now-title'));
-  await p.tap('#nf-close');
+  assert.equal(await p.locator('#nowfull .round-x').count(), 0, 'no ✕');
+  // ♥ in full screen, same state as the Music screen
+  const was = await p.getAttribute('#now-like', 'aria-pressed');
+  await p.tap('#nf-like');
+  assert.notEqual(await p.getAttribute('#nf-like', 'aria-pressed'), was);
+  assert.equal(await p.getAttribute('#now-like', 'aria-pressed'), await p.getAttribute('#nf-like', 'aria-pressed'));
+  assert.equal(await p.isVisible('#nowfull'), true, 'the ♥ does not close it');
+  await p.tap('#nf-title');                             // a tap anywhere but the controls closes it
   assert.equal(await p.isVisible('#nowfull'), false);
 });
 
@@ -213,7 +220,7 @@ await test('music: full screen opens by itself after 10 minutes without a touch 
   assert.equal(await p.isVisible('#nowfull'), false, 'not before 10 min');
   await p.clock.runFor(70_000);
   await p.waitForSelector('#nowfull:not([hidden])');
-  await p.tap('#nf-close');
+  await p.tap('#nf-title');                             // a tap anywhere but the controls closes it
   await p.tap('[data-action=toggle]');                 // paused: no screen saver
   await p.clock.runFor(11 * 60_000);
   assert.equal(await p.isVisible('#nowfull'), false, 'not while paused');
@@ -335,13 +342,30 @@ await test('music: tapping a song of the queue jumps straight to it', async () =
   for (const i of [1, 2, 3]) { await longPress(p, rows.nth(i)); await menuItem(p, 'Ajouter à la file').tap(); }
   await p.tap('#queue-btn');
   await p.waitForSelector('#queue-sheet .q-row.mine');
+  // every title shown from now on: a jump must not pass through the songs between
+  const playing = await p.textContent('#now-title');            // re-set each second, not a new song
+  await p.evaluate(() => {
+    window.seen = [];
+    new MutationObserver(() => window.seen.push(document.getElementById('now-title').textContent))
+      .observe(document.getElementById('now-title'), { childList: true, characterData: true, subtree: true });
+  });
   await p.locator('#queue-sheet .q-row.mine').nth(1).locator('.tx').tap();   // the 2nd one
   await p.waitForFunction((t) => document.getElementById('now-title').textContent === t, names[2]);
   assert.equal(await p.textContent('#queue-count'), '1', 'the songs before it are dropped');
+  const seen1 = (await p.evaluate(() => window.seen)).filter((t) => t !== playing);
+  assert.deepEqual([...new Set(seen1)], [names[2]], 'straight to it: ' + seen1.join(' | '));
+  await p.waitForTimeout(600);                                   // the sheet shows the new state
   await p.waitForSelector('#queue-sheet .q-row.ro');
-  const target = (await p.locator('#queue-sheet .q-row.ro .tx b').nth(1).textContent()).trim();
-  await p.locator('#queue-sheet .q-row.ro').nth(1).tap();
+  const target = (await p.locator('#queue-sheet .q-row.ro .tx b').nth(3).textContent()).trim();
+  await p.evaluate(() => { window.seen = []; });
+  await p.locator('#queue-sheet .q-row.ro').nth(3).tap();         // 4 songs ahead in the playlist
   await p.waitForFunction((t) => document.getElementById('now-title').textContent === t, target);
+  const seen2 = (await p.evaluate(() => window.seen)).filter((t) => t !== names[2]);
+  assert.deepEqual([...new Set(seen2)], [target], 'no song between shown: ' + seen2.join(' | '));
+  assert.equal(await p.evaluate(() => window.kdDemoJumps.length), 1, 'one request');
+  // and the playlist goes on after it
+  const nextUp = (await p.locator('#queue-sheet .q-row.ro .tx b').first().textContent().catch(() => '')).trim();
+  assert.ok(nextUp.length > 0);
   assert.equal(await p.isVisible('#queue-count'), false, 'our list dropped when jumping past it');
 });
 

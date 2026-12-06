@@ -74,25 +74,37 @@ export function moveQueued(from, to) {
   upNext.splice(Math.min(to, upNext.length), 0, t);
   queueChanged();
 }
-/** Tap on a song of our list: play it now; the songs before it are dropped. */
+/** Tap on a song of our list: it starts at once, the songs before it are
+ *  dropped. Never several « Suivant » in a row: that shows every song between. */
 export async function jumpQueued(i) {
-  if (!backend || !upNext[i]) return;
-  if (fed && upNext[0]?.uri === fed) {
-    if (i === 0) return backend.next();        // already handed over: it is next
-    upNext = upNext.slice(1); i -= 1; fed = null; queueChanged();
-    await backend.next();                      // the handed-over song starts, skipped just below
+  const t = upNext[i];
+  if (!backend || !t) return;
+  const handed = fed && upNext[0]?.uri === fed;
+  if (i === 0 && handed) return backend.next();      // already next in Spotify's queue: one skip
+  if (!handed) {                                      // hand it over, then one skip
+    upNext = upNext.slice(i);
+    queueChanged();
+    await feed();
+    return backend.next();
   }
-  upNext = upNext.slice(i);
+  // Another song is already in Spotify's queue (last seconds of a song): play
+  // this one directly, followed by what Spotify had next.
+  const after = (await upcoming().catch(() => [])).filter((x) => x.uri !== t.uri);
+  upNext = upNext.slice(i + 1);
+  fed = null;
   queueChanged();
-  await feed();
-  return backend.next();
+  return backend.jump(t.uri, null, null, [t.uri, ...after.map((x) => x.uri)]);
 }
-/** Tap on a song Spotify plays after our list: skip to it (our list is dropped). */
+/** Tap on a song Spotify plays after our list: it starts at once, in its
+ *  playlist / album when it is from there (the list goes on after it). */
 export async function jumpUpcoming(j) {
   if (!backend) return;
-  const skips = j + 1 + (fed ? 1 : 0);
-  upNext = []; fed = null; queueChanged();
-  for (let k = 0; k < skips; k++) await backend.next();
+  const list = await upcoming();
+  const t = list[j];
+  if (!t) return;
+  upNext = fed && upNext[0]?.uri === fed ? upNext.slice(0, 1) : [];   // a handed-over song stays: Spotify will play it
+  queueChanged();
+  return backend.jump(t.uri, state.contextUri, t.uri, list.slice(j).map((x) => x.uri));
 }
 export function clearQueue() {
   upNext = upNext.slice(0, firstFree());
@@ -262,6 +274,17 @@ function demoBackend() {
     prev() { livePosition() > 3000 ? load(pos, true) : load(pos - 1, true); },
     setVolume(pct) { (window.kdDemoVolumes ||= []).push(pct); },   // read by the e2e tests
     setShuffle(on) { setState({ shuffle: on }); },
+    // Straight to a song: inside the context at offset if it is there, else the given list.
+    jump(uri, contextUri, offsetUri, uris) {
+      (window.kdDemoJumps ||= []).push(uri);
+      if (contextUri && offsetUri && demoTracksOf(contextUri).includes(byUri(offsetUri))) {
+        const i = queue.indexOf(byUri(offsetUri));   // same order (shuffled or not), from that song
+        if (i >= 0) return load(i, true);
+      }
+      queue = uris.map(byUri);
+      setState({ contextUri: null });
+      load(0, true);
+    },
     play({ contextUri, uris, offsetUri }, shuffle) {
       const sh = shuffle ?? state.shuffle;
       const list = contextUri ? demoTracksOf(contextUri) : uris.map(byUri);
@@ -419,6 +442,17 @@ function spotifyBackend(onError) {
     transfer: (d) => cmd(async () => {
       await web('/me/player', { method: 'PUT', body: JSON.stringify({ device_ids: [d.id], play: state.isPlaying }) });
       setState({ device: { ...d, active: true } });
+    }),
+    // Straight to a song: in its playlist / album at that song when it is from
+    // there, else as a list of the songs after it. One request, no skipping.
+    jump: (uri, contextUri, offsetUri, uris) => cmd(async () => {
+      const put = (body) => web('/me/player/play' + dev('?'), { method: 'PUT', body: JSON.stringify(body) });
+      if (contextUri && offsetUri && !contextUri.includes(':artist:')) {
+        try {
+          return await put({ context_uri: contextUri, offset: { uri: offsetUri } });
+        } catch { /* not in that context: play the list */ }
+      }
+      await put({ uris: uris.slice(0, 50) });
     }),
     play: ({ contextUri, uris, offsetUri, total }, shuffle) => cmd(async () => {
       const body = contextUri ? { context_uri: contextUri } : { uris };

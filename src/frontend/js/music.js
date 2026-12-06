@@ -265,11 +265,12 @@ const refresh = () => (views.length ? showDetail() : showList());
 // ------------------------------------------------------------------ ♥ liked track
 let likeUri = null, liked = false;
 function paintLike() {
-  const b = $('now-like');
-  b.hidden = !likeUri;
-  b.classList.toggle('on', liked);
-  b.setAttribute('aria-pressed', String(liked));
-  b.setAttribute('aria-label', liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés');
+  for (const b of [$('now-like'), $('nf-like')]) {   // Music screen and full screen
+    b.hidden = !likeUri;
+    b.classList.toggle('on', liked);
+    b.setAttribute('aria-pressed', String(liked));
+    b.setAttribute('aria-label', liked ? 'Retirer des titres likés' : 'Ajouter aux titres likés');
+  }
 }
 async function refreshLike(s) {
   likeUri = s.known ? s.trackUri : null;
@@ -321,6 +322,7 @@ export function initMusic() {
   });
   $('volume').addEventListener('change', sendVolume);
   $('now-like').addEventListener('click', toggleLike);
+  $('nf-like').addEventListener('click', toggleLike);
   $('dev-btn').addEventListener('click', openDevices);
   initLongPress({
     itemOf: (r) => r.kdItem,
