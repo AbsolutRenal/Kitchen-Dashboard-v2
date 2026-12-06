@@ -301,6 +301,11 @@ await test('music: ♥ on every liked track and saved album in the lists and the
     return out;
   };
   assert.deepEqual(await hearts(), [0, 3, 5]);
+  // every ♥ at the same distance from the right of its row, whatever the title or duration
+  const gaps = await p.evaluate(() => [...document.querySelectorAll('#music-list .row')]
+    .filter((r) => !r.querySelector('.liked').hidden)
+    .map((r) => Math.round(r.getBoundingClientRect().right - r.querySelector('.liked').getBoundingClientRect().right)));
+  assert.equal(new Set(gaps).size, 1, 'hearts aligned: ' + gaps.join(', '));
   await longPress(p, rows.nth(2));
   await menuItem(p, 'Ajouter aux titres likés').tap();
   await p.waitForFunction(() => !document.querySelectorAll('#music-list .row')[2].querySelector('.liked').hidden);

@@ -296,6 +296,8 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 .row .t { font-size: 13.5px; font-weight: 500; }
 .row .meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .dur, .row .chev { color: var(--muted); font-size: 12px; flex: none; }
+/* fixed width, right-aligned: the ♥ before it lines up on every row */
+.row .dur { width: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 .connect { grid-column: 1 / -1; padding: 24px; text-align: center; color: var(--muted); line-height: 1.7; }
 .connect a { color: var(--sage); font-weight: 600; text-decoration: none; display: inline-block; padding: 10px; }
 
@@ -510,7 +512,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 .q-row .thumb, .ctx-hd .thumb { object-fit: cover; background: var(--sage-soft); display: grid; place-items: center; }
 
 /* ♥ on liked tracks / saved albums in every list; queue rows are tappable */
-.row .liked, .q-row .liked { color: var(--terra); font-size: 14px; flex: none; line-height: 1; }
+.row .liked, .q-row .liked { color: var(--terra); font-size: 14px; flex: none; line-height: 1; width: 16px; text-align: center; }
 .row .liked[hidden], .q-row .liked[hidden] { display: none; }
 .q-row[role="button"] { cursor: pointer; }
 .q-row[role="button"]:active { transform: scale(0.985); }
