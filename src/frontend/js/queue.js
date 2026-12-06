@@ -39,7 +39,7 @@ async function render() {
   mine.forEach((t, i) => {
     const locked = fed && i === 0 && t.uri === fed;
     const r = el('div', { class: 'q-row mine' + (locked ? ' locked' : ''), 'data-i': String(i), 'data-uri': t.uri, role: 'button',
-      onclick: (e) => { if (!e.target.closest('.h, .del')) jump(() => player.jumpQueued(i)); } },
+      onclick: (e) => { if (!e.target.closest('.h, .del')) jump(() => player.jumpQueued(player.getUpNext().findIndex((x) => x.uri === t.uri))); } },
       locked ? el('span', { class: 'h', textContent: '♪' }) : el('button', { type: 'button', class: 'h', 'aria-label': 'Déplacer', 'data-noscroll': '', textContent: '≡' }),
       thumb(t.image, '♪'),
       el('div', { class: 'tx' }, el('b', { textContent: t.name }), el('span', { textContent: t.sub })),
@@ -54,7 +54,8 @@ async function render() {
   if (!open || body.lastChild !== nodes.at(-1)) return;   // re-rendered meanwhile
   if (after.length) {
     body.append(sec('Puis, sur Spotify'),
-      ...after.slice(0, 8).map((t, j) => el('div', { class: 'q-row ro', 'data-uri': t.uri, role: 'button', onclick: () => jump(() => player.jumpUpcoming(j)) },
+      ...after.slice(0, 8).map((t) => el('div', { class: 'q-row ro', 'data-uri': t.uri, role: 'button',
+        onclick: () => jump(() => player.jumpUpcoming(t.uri, after.map((x) => x.uri))) },
         el('span', { class: 'h' }), thumb(t.image, '♪'),
         el('div', { class: 'tx' }, el('b', { textContent: t.name }), el('span', { textContent: t.sub || '' })), liked())));
   }

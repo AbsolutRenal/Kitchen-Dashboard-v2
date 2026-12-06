@@ -32,6 +32,10 @@ risk; close it with the commit and the test that proves the fix.
   colours (needs CORS on Spotify's images, else a neutral sage background).
 - Known limit: if songs are skipped very fast from another device's remote,
   a song of « your » queue can come after a playlist song instead of before.
+- Dec 6 2026: a tapped song often did not play. Queue jumps now find the
+  song by its uri, and with shuffle on a start at a song goes shuffle off →
+  play at the song → shuffle on (Spotify can ignore the start song while
+  shuffling). To confirm on the Pi.
 
 ## Closed
 

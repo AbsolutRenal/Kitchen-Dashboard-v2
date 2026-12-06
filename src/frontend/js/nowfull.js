@@ -96,7 +96,7 @@ export function initNowFull() {
     y0 = null;
   });
   $('nowfull').addEventListener('click', (e) => {
-    if (!e.target.closest('.nf-ctl .ctl')) closeFull();
+    if (!e.target.closest('.nf-ctl .ctl, #nf-like')) closeFull();
   });
   player.subscribe(render);
   player.onQueue(() => refreshNext(false));

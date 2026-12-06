@@ -78,7 +78,7 @@ export function moveQueued(from, to) {
  *  dropped. Never several « Suivant » in a row: that shows every song between. */
 export async function jumpQueued(i) {
   const t = upNext[i];
-  if (!backend || !t) return;
+  if (!backend || !t || i < 0) return;
   const handed = fed && upNext[0]?.uri === fed;
   if (i === 0 && handed) return backend.next();      // already next in Spotify's queue: one skip
   if (!handed) {                                      // hand it over, then one skip
@@ -97,14 +97,15 @@ export async function jumpQueued(i) {
 }
 /** Tap on a song Spotify plays after our list: it starts at once, in its
  *  playlist / album when it is from there (the list goes on after it). */
-export async function jumpUpcoming(j) {
-  if (!backend) return;
-  const list = await upcoming();
-  const t = list[j];
-  if (!t) return;
+// By uri, never by position: Spotify's queue can come back in another order
+// (shuffle) between the list on screen and the tap.
+export async function jumpUpcoming(uri, shown = []) {
+  if (!backend || !uri) return;
+  const from = shown.indexOf(uri);
+  const rest = from >= 0 ? shown.slice(from) : [uri];
   upNext = fed && upNext[0]?.uri === fed ? upNext.slice(0, 1) : [];   // a handed-over song stays: Spotify will play it
   queueChanged();
-  return backend.jump(t.uri, state.contextUri, t.uri, list.slice(j).map((x) => x.uri));
+  return backend.jump(uri, state.contextUri, uri, rest);
 }
 export function clearQueue() {
   upNext = upNext.slice(0, firstFree());
@@ -420,6 +421,14 @@ function spotifyBackend(onError) {
   const target = () => (state.device?.id && state.device.active ? state.device.id : deviceId);
   const dev = (sep) => (target() ? sep + 'device_id=' + target() : '');
   const shuffleCall = (on) => web(`/me/player/shuffle?state=${on}${dev('&')}`, { method: 'PUT' });
+  // With shuffle on, Spotify often ignores the start song and plays a random
+  // one. So: shuffle off, start at the song, shuffle back on (the song stays,
+  // the rest is shuffled).
+  const atSong = async (start) => {
+    if (!state.shuffle) return start();
+    await shuffleCall(false).catch(() => {});
+    try { await start(); } finally { await shuffleCall(true).catch(() => {}); }
+  };
 
   return {
     toggle: () => cmd(() => web(state.isPlaying ? '/me/player/pause' : '/me/player/play', { method: 'PUT' })),
@@ -449,19 +458,21 @@ function spotifyBackend(onError) {
       const put = (body) => web('/me/player/play' + dev('?'), { method: 'PUT', body: JSON.stringify(body) });
       if (contextUri && offsetUri && !contextUri.includes(':artist:')) {
         try {
-          return await put({ context_uri: contextUri, offset: { uri: offsetUri } });
+          return await atSong(() => put({ context_uri: contextUri, offset: { uri: offsetUri } }));
         } catch { /* not in that context: play the list */ }
       }
-      await put({ uris: uris.slice(0, 50) });
+      await atSong(() => put({ uris: uris.slice(0, 50) }));
     }),
     play: ({ contextUri, uris, offsetUri, total }, shuffle) => cmd(async () => {
       const body = contextUri ? { context_uri: contextUri } : { uris };
       if (offsetUri) body.offset = { uri: offsetUri };
       // Shuffled start: a random first track (artist contexts take no offset).
       else if (shuffle && total > 1 && !contextUri?.includes(':artist:')) body.offset = { position: Math.floor(Math.random() * total) };
+      const go = () => web('/me/player/play' + dev('?'), { method: 'PUT', body: JSON.stringify(body) });
+      if (offsetUri && shuffle === undefined) return atSong(go);
       let late = false;                       // no active device yet: set the mode after starting
       if (shuffle !== undefined) await shuffleCall(shuffle).catch(() => { late = true; });
-      await web('/me/player/play' + dev('?'), { method: 'PUT', body: JSON.stringify(body) });
+      await go();
       if (late) await shuffleCall(shuffle).catch(() => {});
       if (shuffle !== undefined) setState({ shuffle });
     }),

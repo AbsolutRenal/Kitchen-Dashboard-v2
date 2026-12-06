@@ -138,7 +138,8 @@ screen shows what is playing, with:
 Below that, you can browse **your** playlists, followed artists, albums or
 liked songs, or search all of Spotify by kind. Opening a playlist or an album
 lists its songs without playing anything yet. « Lecture » plays it in order,
-« Aléatoire » shuffles it, and tapping a song plays from that song. A small
+« Aléatoire » shuffles it, and tapping a song plays from that song, also
+when shuffle is on (Spotify would otherwise start on a random song). A small
 terracotta **♥** marks every liked song and every album saved in your albums,
 in all the lists, search results and the queue.
 
@@ -157,7 +158,7 @@ playlist, which goes on after it).
 title, artist and album on a background in the cover's colours, with the
 controls and what comes next. It follows each new song, and opens by itself
 as a screen saver after 10 minutes without a touch while music plays (not in
-cooking mode). A ♥ likes or unlikes the song. A tap anywhere but on the
+cooking mode). The ♥ at the top right likes or unlikes the song. A tap anywhere but on the
 controls, or a swipe down, closes it.
 
 | Library | Inside a playlist |
