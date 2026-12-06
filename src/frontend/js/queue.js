@@ -1,10 +1,12 @@
 // Queue sheet (☰ on the Music screen): what plays now, « À suivre · ajoutés
 // par toi » (the dashboard's own list: drag ≡ to reorder, ✕ to remove), then
-// what Spotify plays after (read only). See player.js for why the list is ours.
+// what Spotify plays after. Tapping any song jumps to it. ♥ marks liked songs.
+// See player.js for why the list is ours.
 import { $, el, thumb, fmtTime } from './util.js';
 import * as player from './player.js';
 
 let open = false;
+let shown = null;           // track on screen in « En cours »
 
 function countBadge() {
   const n = player.getUpNext().length;
@@ -36,10 +38,12 @@ async function render() {
   }
   mine.forEach((t, i) => {
     const locked = fed && i === 0 && t.uri === fed;
-    const r = el('div', { class: 'q-row mine' + (locked ? ' locked' : ''), 'data-i': String(i) },
+    const r = el('div', { class: 'q-row mine' + (locked ? ' locked' : ''), 'data-i': String(i), 'data-uri': t.uri, role: 'button',
+      onclick: (e) => { if (!e.target.closest('.h, .del')) jump(() => player.jumpQueued(i)); } },
       locked ? el('span', { class: 'h', textContent: '♪' }) : el('button', { type: 'button', class: 'h', 'aria-label': 'Déplacer', 'data-noscroll': '', textContent: '≡' }),
       thumb(t.image, '♪'),
       el('div', { class: 'tx' }, el('b', { textContent: t.name }), el('span', { textContent: t.sub })),
+      liked(),
       locked ? el('span', { class: 'lock', textContent: 'juste après' })
         : el('button', { type: 'button', class: 'del', 'aria-label': 'Retirer', textContent: '✕', onclick: () => player.removeQueued(i) }));
     if (!locked) r.querySelector('.h').addEventListener('pointerdown', (e) => startDrag(e, r, i));
@@ -50,9 +54,26 @@ async function render() {
   if (!open || body.lastChild !== nodes.at(-1)) return;   // re-rendered meanwhile
   if (after.length) {
     body.append(sec('Puis, sur Spotify'),
-      ...after.slice(0, 8).map((t) => el('div', { class: 'q-row ro' }, el('span', { class: 'h' }), thumb(t.image, '♪'),
-        el('div', { class: 'tx' }, el('b', { textContent: t.name }), el('span', { textContent: t.sub || '' })))));
+      ...after.slice(0, 8).map((t, j) => el('div', { class: 'q-row ro', 'data-uri': t.uri, role: 'button', onclick: () => jump(() => player.jumpUpcoming(j)) },
+        el('span', { class: 'h' }), thumb(t.image, '♪'),
+        el('div', { class: 'tx' }, el('b', { textContent: t.name }), el('span', { textContent: t.sub || '' })), liked())));
   }
+  markLiked();
+}
+
+const liked = () => el('span', { class: 'liked', textContent: '♥', hidden: true });
+async function markLiked() {
+  const rows = [...$('queue-body').querySelectorAll('.q-row[data-uri]')];
+  let saved;
+  try { saved = await player.savedMany(rows.map((r) => r.dataset.uri)); } catch { return; }
+  rows.forEach((r, i) => { const h = r.querySelector('.liked'); if (h) h.hidden = !saved[i]; });
+}
+
+let jumping = false;
+async function jump(fn) {
+  if (jumping) return;
+  jumping = true;
+  try { await fn(); } finally { jumping = false; setTimeout(render, 500); }
 }
 
 // ≡ handle: the row follows the finger, a dashed place shows where it lands.
@@ -96,6 +117,7 @@ function startDrag(e, rowEl, from) {
 
 export function openQueue() {
   open = true;
+  shown = player.getState().trackUri;
   $('queue-sheet').hidden = false;
   $('queue-dim').hidden = false;
   render();
@@ -111,7 +133,6 @@ export function initQueue() {
   $('queue-close').addEventListener('click', closeQueue);
   $('queue-dim').addEventListener('click', closeQueue);
   player.onQueue(() => { countBadge(); render(); });
-  let shown = null;
   player.subscribe((s) => {
     $('queue-btn').hidden = $('dev-btn').hidden;
     if (open && s.trackUri !== shown) { shown = s.trackUri; render(); }

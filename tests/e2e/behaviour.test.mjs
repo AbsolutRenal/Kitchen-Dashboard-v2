@@ -289,6 +289,57 @@ await test('music: long press on an album → add the album to the queue, add to
   assert.equal(await p.textContent('#music-label'), 'Artiste');
 });
 
+await test('music: ♥ on every liked track and saved album in the lists and the queue; liking from the menu adds it', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  await p.locator('#music-list .row').first().tap();          // Cuisine du dimanche: tracks 0…7, liked 0, 3, 5
+  await p.waitForSelector('#music-list .row .liked:not([hidden])');
+  const rows = p.locator('#music-list .row');
+  const hearts = async () => {
+    const out = [];
+    for (let i = 0; i < await rows.count(); i++) if (await rows.nth(i).locator('.liked').isVisible()) out.push(i);
+    return out;
+  };
+  assert.deepEqual(await hearts(), [0, 3, 5]);
+  await longPress(p, rows.nth(2));
+  await menuItem(p, 'Ajouter aux titres likés').tap();
+  await p.waitForFunction(() => !document.querySelectorAll('#music-list .row')[2].querySelector('.liked').hidden);
+  assert.deepEqual(await hearts(), [0, 2, 3, 5]);
+  await longPress(p, rows.nth(0));
+  await menuItem(p, 'Ajouter à la file').tap();
+  await p.tap('#queue-btn');
+  await p.waitForSelector('#queue-sheet .q-row.mine .liked:not([hidden])');
+  await p.tap('#queue-close');
+  // albums too
+  await p.tap('#music-back');
+  await p.tap('#music-kinds [data-kind=album]');
+  await p.waitForSelector('#music-list .row');
+  assert.equal(await rows.first().locator('.liked').isVisible(), false);
+  await longPress(p, rows.first());
+  await menuItem(p, 'Ajouter à mes albums').tap();
+  await p.waitForFunction(() => !document.querySelector('#music-list .row .liked').hidden);
+});
+
+await test('music: tapping a song of the queue jumps straight to it', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  await p.locator('#music-list .row').first().tap();
+  await p.waitForSelector('#music-detail-head:not([hidden])');
+  const rows = p.locator('#music-list .row');
+  const names = (await rows.locator('.t').allTextContents()).map((t) => t.trim());
+  for (const i of [1, 2, 3]) { await longPress(p, rows.nth(i)); await menuItem(p, 'Ajouter à la file').tap(); }
+  await p.tap('#queue-btn');
+  await p.waitForSelector('#queue-sheet .q-row.mine');
+  await p.locator('#queue-sheet .q-row.mine').nth(1).locator('.tx').tap();   // the 2nd one
+  await p.waitForFunction((t) => document.getElementById('now-title').textContent === t, names[2]);
+  assert.equal(await p.textContent('#queue-count'), '1', 'the songs before it are dropped');
+  await p.waitForSelector('#queue-sheet .q-row.ro');
+  const target = (await p.locator('#queue-sheet .q-row.ro .tx b').nth(1).textContent()).trim();
+  await p.locator('#queue-sheet .q-row.ro').nth(1).tap();
+  await p.waitForFunction((t) => document.getElementById('now-title').textContent === t, target);
+  assert.equal(await p.isVisible('#queue-count'), false, 'our list dropped when jumping past it');
+});
+
 await test('player block on the home drives the music; strip only on recipe screens', async () => {
   const p = await newPage();
   const first = await p.textContent('#pb-title');

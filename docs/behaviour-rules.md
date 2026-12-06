@@ -22,6 +22,8 @@ Tests: `tests/e2e/behaviour.test.mjs` (Chromium, 800×480, touch events).
 | M7 | Cover / ⤢ opens « En écoute » full screen, follows the song, ✕ closes; screen saver after 10 min idle while playing, not when paused | « the cover opens … », « full screen opens by itself … » |
 | M8 | Long press: menu (like, play next, add to queue, see artist / album; albums: add to queue, to my albums); a long press never plays or opens | « long press on a track … », « long press on an album … » |
 | M9 | Queue: ☰ with the count; ours first (≡ reorder, ✕ remove, Tout retirer), then Spotify's read only; Suivant plays ours, handed to Spotify one at a time | « long press on a track … queue sheet … » |
+| M10 | ♥ on every liked track and saved album in lists, search, albums and the queue; follows a like from the menu | « ♥ on every liked track … » |
+| M11 | Tapping a song of the queue jumps to it (ours: the ones before are dropped; Spotify's: our list is dropped) | « tapping a song of the queue … » |
 | M2 | Tapping a playlist / album / artist opens its tracks, never plays | « Mes playlists by default; tapping a playlist opens … » |
 | M3 | Only a tapped track plays, inside the playlist / album it was tapped in | « a tapped track plays inside the playlist … » |
 | M4 | ▶ Lecture (in order) and ⤮ Aléatoire (shuffled) on a playlist / album / artist | « … Lecture plays it in order », « Aléatoire starts the playlist shuffled … » |

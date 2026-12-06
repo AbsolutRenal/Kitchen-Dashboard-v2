@@ -74,6 +74,26 @@ export function moveQueued(from, to) {
   upNext.splice(Math.min(to, upNext.length), 0, t);
   queueChanged();
 }
+/** Tap on a song of our list: play it now; the songs before it are dropped. */
+export async function jumpQueued(i) {
+  if (!backend || !upNext[i]) return;
+  if (fed && upNext[0]?.uri === fed) {
+    if (i === 0) return backend.next();        // already handed over: it is next
+    upNext = upNext.slice(1); i -= 1; fed = null; queueChanged();
+    await backend.next();                      // the handed-over song starts, skipped just below
+  }
+  upNext = upNext.slice(i);
+  queueChanged();
+  await feed();
+  return backend.next();
+}
+/** Tap on a song Spotify plays after our list: skip to it (our list is dropped). */
+export async function jumpUpcoming(j) {
+  if (!backend) return;
+  const skips = j + 1 + (fed ? 1 : 0);
+  upNext = []; fed = null; queueChanged();
+  for (let k = 0; k < skips; k++) await backend.next();
+}
 export function clearQueue() {
   upNext = upNext.slice(0, firstFree());
   queueChanged();
@@ -129,8 +149,28 @@ export const search = (q, kind) => backend?.search(q, kind) ?? [];
 /** Inside a playlist / album / artist: { name, sub, image, tracks, albums }. */
 export const detail = (item) => backend?.detail(item);
 /** « Titres likés » of the current Spotify account. */
-export const isSaved = async (uri) => (uri && backend ? backend.isSaved(uri) : false);
-export const setSaved = (uri, on) => backend?.setSaved(uri, on);
+// Kept per uri so every list can show its ♥ without asking Spotify again.
+const savedCache = new Map();
+const savedListeners = new Set();
+export const onSaved = (fn) => savedListeners.add(fn);
+export const forgetSaved = () => savedCache.clear();
+const likeable = (u) => !!u && /:(track|album):/.test(u);
+/** Liked (tracks) / in my albums (albums), for many uris at once: [bool]. */
+export async function savedMany(uris) {
+  const missing = [...new Set(uris.filter((u) => likeable(u) && !savedCache.has(u)))];
+  for (let i = 0; backend && i < missing.length; i += 20) {
+    const chunk = missing.slice(i, i + 20);
+    const res = await backend.savedMany(chunk);
+    chunk.forEach((u, k) => savedCache.set(u, !!res?.[k]));
+  }
+  return uris.map((u) => !!savedCache.get(u));
+}
+export const isSaved = async (uri) => (likeable(uri) ? (await savedMany([uri]))[0] : false);
+export async function setSaved(uri, on) {
+  await backend?.setSaved(uri, on);
+  savedCache.set(uri, on);
+  savedListeners.forEach((fn) => fn(uri, on));
+}
 /** Spotify Connect devices: [{ id, name, type, active, self }] (self: this dashboard). */
 export const devices = async () => (backend ? backend.devices() : []);
 /** Send the sound to another device (one from devices()); keeps playing if it was playing. */
@@ -229,7 +269,7 @@ function demoBackend() {
       start(list, contextUri || null, first, sh);
     },
     library: (kind) => (kind === 'track' ? DEMO_LIKED.map((i) => DEMO_TRACKS[i]) : pick(kind, '')),
-    isSaved: (uri) => (uri.includes(':album:') ? DEMO_SAVED_ALBUMS.has(uri) : DEMO_LIKED.includes(byUri(uri))),
+    savedMany: (uris) => uris.map((uri) => (uri.includes(':album:') ? DEMO_SAVED_ALBUMS.has(uri) : DEMO_LIKED.includes(byUri(uri)))),
     setSaved(uri, on) {
       if (uri.includes(':album:')) return on ? DEMO_SAVED_ALBUMS.add(uri) : DEMO_SAVED_ALBUMS.delete(uri);
       const i = byUri(uri), at = DEMO_LIKED.indexOf(i);
@@ -365,7 +405,7 @@ function spotifyBackend(onError) {
     setVolume: (pct) => cmd(() => web('/me/player/volume?volume_percent=' + Math.round(pct), { method: 'PUT' })),
     setShuffle: (on) => cmd(async () => { await shuffleCall(on); setState({ shuffle: on }); }),
     // Since February 2026 saving goes through the generic /me/library (uris=…).
-    isSaved: async (uri) => !!(await web('/me/library/contains?uris=' + encodeURIComponent(uri)))?.[0],
+    savedMany: (uris) => web('/me/library/contains?uris=' + uris.map(encodeURIComponent).join(',')),
     setSaved: (uri, on) => web('/me/library?uris=' + encodeURIComponent(uri), { method: on ? 'PUT' : 'DELETE' }),
     queue: (uri) => web('/me/player/queue?uri=' + encodeURIComponent(uri) + dev('&'), { method: 'POST' }),
     async upcoming() {

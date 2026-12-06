@@ -118,6 +118,7 @@ function row(item, onTap, { num } = {}) {
   const r = el('button', { type: 'button', class: 'row' },
     lead,
     el('div', { class: 'txt' }, el('div', { class: 't', textContent: item.name }), el('div', { class: 'meta', textContent: item.sub || '' })),
+    item.kind === 'track' || item.kind === 'album' ? el('span', { class: 'liked', textContent: '♥', hidden: true, 'aria-label': 'Liké' }) : null,
     item.kind === 'track' && item.duration ? el('div', { class: 'dur', textContent: fmtTime(item.duration) }) : null,
     item.kind !== 'track' ? el('div', { class: 'chev', textContent: '›' }) : null);
   r.dataset.uri = item.uri;
@@ -152,6 +153,15 @@ function playTrack(t, list) {
   if (list) return player.play({ uris: list.map((x) => x.uri), offsetUri: t.uri });
   if (t.contextUri) return player.play({ contextUri: t.contextUri, offsetUri: t.uri });   // continues with its album
   return player.play({ uris: [t.uri] });
+}
+
+// ♥ on every liked track and saved album of the list on screen.
+async function markLiked() {
+  const rows = [...document.querySelectorAll('#music-list .row')].filter((r) => r.querySelector('.liked'));
+  if (!rows.length) return;
+  let saved;
+  try { saved = await player.savedMany(rows.map((r) => r.dataset.uri)); } catch { return; }
+  rows.forEach((r, i) => { r.querySelector('.liked').hidden = !saved[i]; });
 }
 
 // ------------------------------------------------------------------ list view
@@ -194,6 +204,7 @@ async function showList() {
     it.kind === 'track' ? () => playTrack(it, likedList) : () => openDetail(it))));
   $('music-list').scrollTop = 0;
   renderState(player.getState());
+  markLiked();
 }
 
 // ------------------------------------------------------------------ detail view
@@ -236,6 +247,7 @@ async function showDetail() {
   else $('music-list').replaceChildren(...content);
   $('music-list').scrollTop = 0;
   renderState(player.getState());
+  markLiked();
 }
 
 function back() {
@@ -315,6 +327,12 @@ export function initMusic() {
     openDetail: (item) => { if (nav.current() !== 'music') nav.go('music'); openDetail(item); },
     onLiked: () => { likeUri = undefined; cache.delete('l:track'); cache.delete('l:album'); renderState(player.getState()); },
   });
+  player.onSaved((uri, on) => {
+    for (const r of document.querySelectorAll('.row, .q-row')) {
+      if (r.dataset.uri === uri) { const h = r.querySelector('.liked'); if (h) h.hidden = !on; }
+    }
+    if (uri === likeUri) { liked = on; paintLike(); }
+  });
   document.addEventListener('pointerdown', (e) => {
     if (!$('dev-pop').hidden && !e.target.closest('#dev-pop, #dev-btn')) closeDevices();
   });
@@ -331,7 +349,7 @@ export function initMusic() {
   $('detail-shuffle').addEventListener('click', () => playAll(true));
   player.subscribe(renderState);
   nav.onChange((screen) => {
-    if (screen === 'music') refresh();
+    if (screen === 'music') { player.forgetSaved(); refresh(); }
     else { closeDevices(); closeMenu(); closeQueue(); }
     renderState(player.getState());   // strip shown or not
   });

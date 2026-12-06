@@ -138,7 +138,9 @@ screen shows what is playing, with:
 Below that, you can browse **your** playlists, followed artists, albums or
 liked songs, or search all of Spotify by kind. Opening a playlist or an album
 lists its songs without playing anything yet. « Lecture » plays it in order,
-« Aléatoire » shuffles it, and tapping a song plays from that song.
+« Aléatoire » shuffles it, and tapping a song plays from that song. A small
+terracotta **♥** marks every liked song and every album saved in your albums,
+in all the lists, search results and the queue.
 
 **Press and hold** a song, album, playlist or artist for a small menu: ♥ like
 (or add the album to your albums), « Lire ensuite », « Ajouter à la file »,
@@ -147,6 +149,8 @@ play or shuffle it, or jump to its artist or album.
 **The queue** (☰ at the top right, with the number of songs waiting) shows
 what plays now, the songs you added (drag ≡ to reorder, ✕ to remove, « Tout
 retirer »), then what Spotify plays after. « Suivant » plays your songs first.
+Tap any song of the queue to jump straight to it (the songs before it are
+skipped).
 
 **Full screen**: tap the cover (or ⤢) for « En écoute » in big: the cover,
 title, artist and album on a background in the cover's colours, with the
@@ -302,7 +306,7 @@ bash tests/run-tests.sh
 
 This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 41 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 43 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the
