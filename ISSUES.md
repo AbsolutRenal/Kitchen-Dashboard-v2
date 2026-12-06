@@ -36,6 +36,9 @@ risk; close it with the commit and the test that proves the fix.
   song by its uri, and with shuffle on a start at a song goes shuffle off →
   play at the song → shuffle on (Spotify can ignore the start song while
   shuffling). To confirm on the Pi.
+- Spotify's `GET /me/player/queue` loops a short queue (the same few songs
+  over and over, even with repeat off): « Puis, sur Spotify » stops at the
+  first song already shown. It may still show fewer songs than will play.
 
 ## Closed
 

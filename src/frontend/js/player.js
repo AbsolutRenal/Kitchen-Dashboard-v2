@@ -442,7 +442,16 @@ function spotifyBackend(onError) {
     queue: (uri) => web('/me/player/queue?uri=' + encodeURIComponent(uri) + dev('&'), { method: 'POST' }),
     async upcoming() {
       const r = await web('/me/player/queue');
-      return (r?.queue || []).slice(0, 10).map((t) => asTrack(t)).filter(Boolean);
+      // Spotify pads a short queue by looping it (even with repeat off): stop
+      // at the first song already listed, or at the one playing.
+      const seen = new Set([r?.currently_playing?.uri]);
+      const out = [];
+      for (const t of r?.queue || []) {
+        if (!t?.uri || seen.has(t.uri)) break;
+        seen.add(t.uri);
+        out.push(t);
+      }
+      return out.slice(0, 10).map((t) => asTrack(t)).filter(Boolean);
     },
     async devices() {
       const r = await web('/me/player/devices');
