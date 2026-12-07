@@ -27,6 +27,7 @@ FAKE = {
     "today": {"max": 9.1, "min": 3.2, "rain": 20, "code": 3},
     "hours": [{"time": f"{h:02d}:00", "temp": t, "code": c}
               for h, t, c in [(19, 7, 2), (20, 6, 3), (21, 6, 3), (22, 5, 61)]],
+    "sun": {"rise": "08:30", "set": "17:00"},
 }
 
 
@@ -82,7 +83,7 @@ def forecast() -> dict:
     r = requests.get(FORECAST_URL, params={
         "latitude": lat, "longitude": lon, "timezone": "auto",
         "current": "temperature_2m,weather_code,is_day",
-        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
+        "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,sunrise,sunset",
         "hourly": "temperature_2m,weather_code", "forecast_hours": 6, "forecast_days": 1,
     }, timeout=8)
     r.raise_for_status()
@@ -95,6 +96,8 @@ def forecast() -> dict:
                   "rain": (day.get("precipitation_probability_max") or [None])[0], "code": day["weather_code"][0]},
         "hours": [{"time": t[-5:], "temp": temp, "code": code}
                   for t, temp, code in zip(hours.get("time", []), hours.get("temperature_2m", []), hours.get("weather_code", []))],
+        # local times of day (timezone=auto), for the automatic dark theme
+        "sun": {"rise": (day.get("sunrise") or [""])[0][-5:] or None, "set": (day.get("sunset") or [""])[0][-5:] or None},
     }
     _cache["forecast"] = (time.time(), data)
     return data

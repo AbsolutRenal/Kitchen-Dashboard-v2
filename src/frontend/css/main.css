@@ -62,7 +62,9 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 .row-btns { display: flex; gap: 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips.col { flex-direction: column; align-items: flex-start; }
-.chips.col .chip { display: block; max-width: 100%; line-height: 36px; overflow: hidden; text-overflow: ellipsis; }
+.chips.col .chip { max-width: 100%; }   /* a long site name is cut, its count always shows */
+.chip .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chip .n { flex: none; white-space: pre; }
 .chip {
   min-height: 36px; padding: 0 13px; border: 0; border-radius: 30px; background: var(--sage-soft);
   font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center;
@@ -305,7 +307,7 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 
 /* ---------------------------------------------------------------- strip (compact player) */
 .strip {
-  position: fixed; left: 18px; bottom: 18px; z-index: 40; max-width: 340px;
+  position: fixed; left: 18px; bottom: 18px; z-index: 40; width: 420px;
   display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 6px;
   border-radius: var(--pill); background: var(--card); box-shadow: 0 8px 30px rgba(185, 169, 144, 0.25); font-size: 12.5px;
 }

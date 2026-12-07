@@ -21,7 +21,7 @@ const tapKey = (k) => p.locator('#keyboard .key', { hasText: new RegExp('^' + k 
 
 await p.goto(APP + '?demo=1');
 await p.waitForSelector('.screen.active');
-await p.evaluate((dark) => { localStorage.clear(); if (dark) localStorage.setItem('kd.theme', 'dark'); }, process.env.THEME === 'dark');
+await p.evaluate((dark) => { localStorage.clear(); localStorage.setItem('kd.theme', JSON.stringify({ mode: dark ? 'dark' : 'light', until: 4102444800000 })); }, process.env.THEME === 'dark');
 await p.reload();
 await p.waitForSelector('.screen.active');
 await shot('01-home');

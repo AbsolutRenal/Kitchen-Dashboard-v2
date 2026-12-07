@@ -283,9 +283,9 @@ function renderFavourites() {
   const counts = {};
   favourites.forEach((f) => { counts[group(f)] = (counts[group(f)] || 0) + 1; });
   $('fav-tags').replaceChildren(...[null, ...Object.keys(counts).sort()].map((t) => el('button', {
-    type: 'button', class: 'chip' + (t === tagFilter ? ' on' : ''), textContent: t ? `${t} · ${counts[t]}` : 'Toutes',
+    type: 'button', class: 'chip' + (t === tagFilter ? ' on' : ''), title: t || 'Toutes',
     onclick: () => { tagFilter = t; renderFavourites(); },
-  })));
+  }, el('span', { class: 'nm', textContent: t || 'Toutes' }), t ? el('span', { class: 'n', textContent: ` · ${counts[t]}` }) : null)));
   if (!n) {
     $('fav-grid').replaceChildren(el('div', { class: 'empty' },
       'Aucune recette pour l’instant.', el('br'), 'Cherche une recette depuis l’accueil, puis touche ♡ Garder.'));

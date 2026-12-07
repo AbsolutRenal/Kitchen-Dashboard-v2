@@ -156,7 +156,8 @@ def test_weather_maps_open_meteo_answer(client, monkeypatch):
         def json(self):
             return {"current": {"temperature_2m": 6.2, "weather_code": 61, "is_day": 1},
                     "daily": {"temperature_2m_max": [8.0], "temperature_2m_min": [2.5],
-                              "precipitation_probability_max": [80], "weather_code": [61]},
+                              "precipitation_probability_max": [80], "weather_code": [61],
+                              "sunrise": ["2026-12-05T08:38"], "sunset": ["2026-12-05T16:56"]},
                     "hourly": {"time": ["2026-12-05T12:00", "2026-12-05T13:00"],
                                "temperature_2m": [6.0, 7.0], "weather_code": [61, 3]}}
 
@@ -168,6 +169,7 @@ def test_weather_maps_open_meteo_answer(client, monkeypatch):
     assert seen["latitude"] == 48.85 and seen["timezone"] == "auto"
     assert w["now"] == {"temp": 6.2, "code": 61, "is_day": 1}
     assert w["today"]["rain"] == 80 and w["hours"][1] == {"time": "13:00", "temp": 7.0, "code": 3}
+    assert w["sun"] == {"rise": "08:38", "set": "16:56"}   # local times, for the automatic dark theme
 
 
 @pytest.mark.parametrize("city, lat", [

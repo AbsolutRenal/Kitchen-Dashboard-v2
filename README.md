@@ -28,10 +28,13 @@ a block to open its screen, and every screen has a « ← » button that says
 where it goes back to. Deeper screens also get a round 🏠 button that goes
 straight home.
 
-**Light or dark.** The switch at the bottom left of the home (☀︎ / ☾) turns
-the whole interface dark or light: every screen, the keyboard, the menus and
-the queue. The choice is kept after a restart, and applied before the first
-paint, so the screen never flashes white at night.
+**Light or dark, by itself.** The interface turns dark at sunset and light
+again at sunrise, at the weather's town (sunrise and sunset times from
+Open-Meteo, in local time; 07:30 / 19:00 until the first forecast arrives).
+The switch at the bottom left of the home (☀︎ / ☾) changes it by hand until
+the next sunrise or sunset, then the automatic mode takes over again. Every
+screen follows, with the keyboard, the menus and the queue. The theme is
+applied before the first paint, so the screen never flashes white at night.
 
 | Light | Dark |
 |---|---|
@@ -132,7 +135,7 @@ no app, no account and no network.
 Saved recipes are stored on the Pi, with their full text, so they open
 instantly and still work if the site changes or goes away. You can filter by
 name or by source; a long site name is cut with « … » so its filter never
-gets wider than the search field.
+gets wider than the search field, and its number of recipes always shows.
 
 ![My recipes](docs/screenshots/09-carnet.jpg)
 
@@ -275,7 +278,7 @@ flowchart LR
 | `timers.js` | Several timers, ringing, the alarm card |
 | `player.js` | Music state; Spotify back end or demo back end |
 | `music.js` | Music screen, shared controls, library, search, ♥, live volume, device list |
-| `theme.js` | Light / dark switch on the home (`body.dark`, kept in localStorage `kd.theme`) |
+| `theme.js` | Light / dark: automatic from sunset to sunrise (`sun` of `/api/weather`), the home switch overrides it until the next change (`body.dark`) |
 | `queue.js` | Queue sheet: now, « ajoutés par toi » (drag to reorder, remove), then Spotify's |
 | `ctxmenu.js` | Long-press menu on songs, albums, playlists, artists |
 | `nowfull.js` | « En écoute » full screen and the 10-minute screen saver |

@@ -86,7 +86,7 @@ await test('home still fits with a long recipe to resume', async () => {
   assert.deepEqual(over, []);
 });
 
-await test('Carnet: a long site name stays within the width of the filter field', async () => {
+await test('Carnet: a long site name is cut within the filter field width, its count still shows; the strip stays wide', async () => {
   const p = await newPage();
   const id = await p.evaluate(() => fetch('/api/favourites', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title: 'Tarte', url: 'http://example.test/tarte-longue', source: 'Les Délicieuses Recettes de Grand-Mère Simone et Compagnie', recipe: { title: 'Tarte' } }) })
@@ -96,28 +96,43 @@ await test('Carnet: a long site name stays within the width of the filter field'
   await chip.waitFor();
   const field = await box(p, '#fav-filter');
   const c = await chip.boundingBox();
+  const n = await chip.locator('.n').boundingBox();
+  assert.ok(n && n.width > 0 && n.x + n.width <= c.x + c.width, 'the number of recipes still shows');
+  assert.ok(await chip.evaluate((e) => e.querySelector('.nm').scrollWidth > e.querySelector('.nm').clientWidth), 'the name is the part cut');
+  const strip = await box(p, '#strip');
+  assert.ok(strip.width >= 400, 'the player strip keeps its width: ' + strip.width);
   await p.evaluate((i) => fetch('/api/favourites/' + i, { method: 'DELETE' }), id);   // the carnet test expects it empty
   assert.ok(c.x + c.width <= field.x + field.width + 0.5, `chip ends at ${c.x + c.width}, field at ${field.x + field.width}`);
 });
 
-await test('home switch: dark / light for the whole interface, kept after a restart', async () => {
-  const p = await newPage();
+await test('dark theme: automatic from sunset to sunrise; the home switch overrides it until the next one; kept after a restart', async () => {
+  const p = await newPage(undefined, { clock: true });              // fake weather: sunrise 08:30, sunset 17:00
+  const dark = () => p.evaluate(() => document.body.classList.contains('dark'));
+  const at = async (iso) => { await p.clock.setFixedTime(new Date(iso)); await p.reload(); await p.waitForSelector('.screen.active'); await p.waitForTimeout(300); };
   const bg = () => p.evaluate(() => getComputedStyle(document.querySelector('#home-search')).backgroundColor);
-  const light = await bg();
+  await at('2026-12-07T12:00:00');
+  assert.equal(await dark(), false, 'day: light');
   assert.equal(await p.getAttribute('#theme-sw', 'aria-checked'), 'false');
+  const light = await bg();
   await p.tap('#theme-sw');
-  assert.equal(await p.evaluate(() => document.body.classList.contains('dark')), true);
+  assert.equal(await dark(), true);
   assert.equal(await p.getAttribute('#theme-sw', 'aria-checked'), 'true');
   assert.notEqual(await bg(), light, 'the search field turns dark too');
-  await p.reload();
-  await p.waitForSelector('.screen.active');
-  assert.equal(await p.evaluate(() => document.body.classList.contains('dark')), true, 'still dark after a restart');
+  await at('2026-12-07T15:00:00');
+  assert.equal(await dark(), true, 'chosen by hand: kept after a restart');
   await go(p, 'music');
-  assert.equal(await p.evaluate(() => document.body.classList.contains('dark')), true, 'every screen');
-  await p.tap('#back');
+  assert.equal(await dark(), true, 'every screen');
+  await at('2026-12-07T21:00:00');
+  assert.equal(await dark(), true, 'night: dark');
   await p.tap('#theme-sw');
-  assert.equal(await p.evaluate(() => document.body.classList.contains('dark')), false);
-  assert.equal(await bg(), light);
+  assert.equal(await dark(), false, 'light by hand at night');
+  await at('2026-12-07T23:00:00');
+  assert.equal(await dark(), false, 'still light until sunrise');
+  await at('2026-12-08T09:00:00');
+  assert.equal(await dark(), false, 'day');
+  await at('2026-12-08T18:00:00');
+  assert.equal(await dark(), true, 'the next night is automatic again');
+  assert.deepEqual(p.errors, []);
 });
 
 await test('« ← » goes back where it came from and says where', async () => {
