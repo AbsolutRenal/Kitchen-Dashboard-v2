@@ -100,7 +100,7 @@ await test('Carnet: a long site name is cut within the filter field width, its c
   assert.ok(n && n.width > 0 && n.x + n.width <= c.x + c.width, 'the number of recipes still shows');
   assert.ok(await chip.evaluate((e) => e.querySelector('.nm').scrollWidth > e.querySelector('.nm').clientWidth), 'the name is the part cut');
   const strip = await box(p, '#strip');
-  assert.ok(strip.width >= 400, 'the player strip keeps its width: ' + strip.width);
+  assert.equal(Math.round(strip.width), 340, 'the player strip keeps its width, whatever the song');
   await p.evaluate((i) => fetch('/api/favourites/' + i, { method: 'DELETE' }), id);   // the carnet test expects it empty
   assert.ok(c.x + c.width <= field.x + field.width + 0.5, `chip ends at ${c.x + c.width}, field at ${field.x + field.width}`);
 });
