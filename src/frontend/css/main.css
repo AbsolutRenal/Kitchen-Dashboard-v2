@@ -62,6 +62,7 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 .row-btns { display: flex; gap: 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips.col { flex-direction: column; align-items: flex-start; }
+.chips.col .chip { display: block; max-width: 100%; line-height: 36px; overflow: hidden; text-overflow: ellipsis; }
 .chip {
   min-height: 36px; padding: 0 13px; border: 0; border-radius: 30px; background: var(--sage-soft);
   font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center;
@@ -118,7 +119,7 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 
 /* ---------------------------------------------------------------- home */
 #s-home { grid-template-columns: 286px minmax(0, 1fr); gap: 16px; }
-.home-left { display: flex; flex-direction: column; min-height: 0; }
+.home-left { display: flex; flex-direction: column; min-height: 0; position: relative; }
 .clock { font: 200 96px/1 var(--sans); letter-spacing: -4px; font-variant-numeric: tabular-nums; }
 .date { font-size: 19px; opacity: 0.75; margin-top: 4px; }
 .hello { font-size: 29px; line-height: 1.15; margin: 22px 0 0; }
@@ -522,3 +523,67 @@ input[type="range"] { width: 100%; height: 44px; margin: 0; background: transpar
 .q-row[role="button"] { cursor: pointer; }
 .q-row[role="button"]:active { transform: scale(0.985); }
 .q-row.ro:active { background: var(--sage-soft); opacity: 1; }
+
+/* ---------------------------------------------------------------- dark theme
+   body.dark, switched on the home (☾ / ☀). Same zen, at night: deep green-grey
+   paper like the full-screen player, warm off-white ink, the same sage and
+   terracotta a little lighter. Only colours change, never the layout. */
+body.dark {
+  --ink: #ece8df;
+  --muted: #9a958a;
+  --sage: #8ea788;
+  --sage-soft: #34413a;
+  --terra: #d9906e;
+  --terra-soft: #4a3329;
+  --paper: #1f2622;
+  --line: #39443d;
+  --card: rgba(40, 49, 44, 0.92);
+  --shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
+  --surface: #2e3832;
+  background: linear-gradient(160deg, #2a2e27 0%, #1f2622 45%, #1a1f1c 100%);
+  color-scheme: dark;
+}
+body.dark .btn { color: #16201b; }
+body.dark .btn.ghost, body.dark .pill, body.dark .field, body.dark .stepper, body.dark .search-pill,
+body.dark .seg, body.dark .q-row, body.dark .accents, body.dark .key { background: var(--surface); color: var(--ink); }
+body.dark .btn.soft { background: #38433c; color: var(--ink); }
+body.dark .chip.on, body.dark .chip[aria-pressed="true"], body.dark .ctl.pp,
+body.dark .seg button[aria-pressed="true"], body.dark .toast { background: var(--ink); color: #1a1f1c; }
+body.dark .ctl { color: #c9c4b9; }
+body.dark .ctl.pp { color: #1a1f1c; }
+body.dark .plate { background: radial-gradient(circle, #323c36 0 46%, #28302b 47% 60%, #2e3832 61%); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3); }
+body.dark .plate img { border-color: #2e3832; }
+body.dark .ring { background: conic-gradient(var(--c) calc(var(--p) * 360deg), #3a4540 0); }
+body.dark .ring::after { background: #28312c; }
+body.dark .ing .cb { border-color: #6f7a72; }
+body.dark .ing.on { color: #6f7a72; }
+body.dark .segs i { background: #3a4540; }
+body.dark .segs i.on { background: var(--sage); }
+body.dark .art { box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45); }
+body.dark .dev-pop, body.dark .ctx-menu { background: #2b3530; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); }
+body.dark .strip { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4); }
+body.dark .alarm { background: rgba(20, 25, 22, 0.75); }
+body.dark .keyboard { background: rgba(30, 37, 33, 0.97); }
+body.dark .key { box-shadow: 0 1px 0 #151a17; }
+body.dark .key.go { background: var(--sage); color: #16201b; }
+body.dark .idea .pitch, body.dark .phone-txt .pitch { color: #bdb8ad; }
+body.dark .sheet-dim { background: rgba(0, 0, 0, 0.45); }
+body.dark .queue-sheet { background: #222a26; box-shadow: -18px 0 50px rgba(0, 0, 0, 0.5); }
+body.dark .q-row { box-shadow: none; }
+body.dark .q-row .del { background: #38433c; }
+body.dark .q-row .h { color: #7b857e; }
+body.dark .q-row.now .tx b { color: #b9cdb3; }
+body.dark .q-ghost { border-color: #4a554e; }
+body.dark .q-count { color: #16201b; }
+body.dark #s-recipe::before { background: linear-gradient(rgba(36, 42, 37, 0.75), rgba(36, 42, 37, 0.45) 70%, transparent); }
+body.dark.strip-on #s-recipe::after { background: linear-gradient(transparent, rgba(26, 31, 28, 0.45) 30%, rgba(26, 31, 28, 0.75)); }
+body.dark .phone-ask .qr, body.dark .qr-card img { background: #fff; }   /* a QR code stays black on white */
+
+/* the switch itself, bottom right of the home's left column */
+.theme-sw { position: absolute; right: 0; bottom: 0; width: 64px; height: 44px; border: 0; padding: 0; background: none; display: grid; place-items: center; }
+.theme-sw .track { position: relative; width: 56px; height: 30px; border-radius: 15px; background: var(--sage-soft); box-shadow: inset 0 0 0 1px var(--line); transition: background 0.25s; }
+.theme-sw .knob { position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  display: grid; place-items: center; font-size: 13px; line-height: 1; transition: transform 0.25s; }
+body.dark .theme-sw .knob { transform: translateX(26px); background: #ece8df; }
+body.dark .art .expand { background: rgba(26, 31, 28, 0.82); color: var(--ink); }
+body.dark .theme-sw .knob { color: #1a1f1c; }

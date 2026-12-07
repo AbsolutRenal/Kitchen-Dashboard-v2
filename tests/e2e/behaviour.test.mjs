@@ -86,6 +86,40 @@ await test('home still fits with a long recipe to resume', async () => {
   assert.deepEqual(over, []);
 });
 
+await test('Carnet: a long site name stays within the width of the filter field', async () => {
+  const p = await newPage();
+  const id = await p.evaluate(() => fetch('/api/favourites', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Tarte', url: 'http://example.test/tarte-longue', source: 'Les Délicieuses Recettes de Grand-Mère Simone et Compagnie', recipe: { title: 'Tarte' } }) })
+    .then((r) => r.json()).then((r) => r.id));
+  await go(p, 'carnet');
+  const chip = p.locator('#fav-tags .chip', { hasText: 'Simone' });
+  await chip.waitFor();
+  const field = await box(p, '#fav-filter');
+  const c = await chip.boundingBox();
+  await p.evaluate((i) => fetch('/api/favourites/' + i, { method: 'DELETE' }), id);   // the carnet test expects it empty
+  assert.ok(c.x + c.width <= field.x + field.width + 0.5, `chip ends at ${c.x + c.width}, field at ${field.x + field.width}`);
+});
+
+await test('home switch: dark / light for the whole interface, kept after a restart', async () => {
+  const p = await newPage();
+  const bg = () => p.evaluate(() => getComputedStyle(document.querySelector('#home-search')).backgroundColor);
+  const light = await bg();
+  assert.equal(await p.getAttribute('#theme-sw', 'aria-checked'), 'false');
+  await p.tap('#theme-sw');
+  assert.equal(await p.evaluate(() => document.body.classList.contains('dark')), true);
+  assert.equal(await p.getAttribute('#theme-sw', 'aria-checked'), 'true');
+  assert.notEqual(await bg(), light, 'the search field turns dark too');
+  await p.reload();
+  await p.waitForSelector('.screen.active');
+  assert.equal(await p.evaluate(() => document.body.classList.contains('dark')), true, 'still dark after a restart');
+  await go(p, 'music');
+  assert.equal(await p.evaluate(() => document.body.classList.contains('dark')), true, 'every screen');
+  await p.tap('#back');
+  await p.tap('#theme-sw');
+  assert.equal(await p.evaluate(() => document.body.classList.contains('dark')), false);
+  assert.equal(await bg(), light);
+});
+
 await test('« ← » goes back where it came from and says where', async () => {
   const p = await newPage();
   await go(p, 'music');

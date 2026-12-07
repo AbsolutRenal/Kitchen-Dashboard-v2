@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="css/main.css">
 </head>
 <body>
+<script>/* theme before the first paint: no white flash at night */ if (localStorage.getItem('kd.theme') === 'dark') document.body.classList.add('dark');</script>
 <!-- Zen design, made of blocks (docs/design.md). One screen at a time; every
      screen but the home has « ← » at the top left. No tab bar, no bubble: the
      player is a block on the home, a compact strip elsewhere. -->
@@ -26,6 +27,7 @@
         <button class="ghost-link" type="button" data-go="shopping" id="home-shop-link">🛒 Courses</button>
         <button class="ghost-link" type="button" data-go="timers" id="home-timers-link">⏱ Minuteurs</button>
       </nav>
+      <button class="theme-sw" type="button" id="theme-sw" role="switch" aria-checked="false" aria-label="Mode sombre"><span class="track"><span class="knob" id="theme-knob">☀︎</span></span></button>
     </div>
     <div class="home-right">
       <form class="search-pill" id="home-search" autocomplete="off">

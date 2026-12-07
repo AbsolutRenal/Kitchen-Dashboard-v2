@@ -29,3 +29,6 @@ for _ in $(seq 1 40); do curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/nul
 
 cd "$ROOT/tests"
 APP_URL="http://127.0.0.1:$PORT/" OUT="$ROOT/docs/screenshots" node e2e/screenshots.mjs
+# the same screens in the dark theme
+mkdir -p "$ROOT/docs/screenshots/dark"
+APP_URL="http://127.0.0.1:$PORT/" OUT="$ROOT/docs/screenshots/dark" THEME=dark node e2e/screenshots.mjs

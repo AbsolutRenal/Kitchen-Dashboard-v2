@@ -15,7 +15,9 @@ import { initClearable } from './clearable.js';
 import { initWeather } from './weather.js';
 import { initShopping } from './shopping.js';
 import { initIdeas } from './ideas.js';
+import { initTheme } from './theme.js';
 
+initTheme();
 initClock();
 initDragScroll();
 initKeyboard();

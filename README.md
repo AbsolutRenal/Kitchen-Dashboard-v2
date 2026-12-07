@@ -28,6 +28,19 @@ a block to open its screen, and every screen has a « ← » button that says
 where it goes back to. Deeper screens also get a round 🏠 button that goes
 straight home.
 
+**Light or dark.** The switch at the bottom left of the home (☀︎ / ☾) turns
+the whole interface dark or light: every screen, the keyboard, the menus and
+the queue. The choice is kept after a restart, and applied before the first
+paint, so the screen never flashes white at night.
+
+| Light | Dark |
+|---|---|
+| ![Home, light](docs/screenshots/01-home.jpg) | ![Home, dark](docs/screenshots/dark/01-home.jpg) |
+| ![Recipe, light](docs/screenshots/04-recipe.jpg) | ![Recipe, dark](docs/screenshots/dark/04-recipe.jpg) |
+| ![Music, light](docs/screenshots/11-music-playlist.jpg) | ![Music, dark](docs/screenshots/dark/11-music-playlist.jpg) |
+
+Every screen also exists in dark in `docs/screenshots/dark/`.
+
 | While cooking | |
 |---|---|
 | ![Home with a recipe in progress](docs/screenshots/06-home-resume.jpg) | While you cook, the middle block says **« Reprendre · étape 8 sur 11 »** and takes you back to the exact step. The timer block shows the timer that ends next, with its ring. The player block controls the music without leaving the home. |
@@ -118,7 +131,8 @@ no app, no account and no network.
 
 Saved recipes are stored on the Pi, with their full text, so they open
 instantly and still work if the site changes or goes away. You can filter by
-name or by source.
+name or by source; a long site name is cut with « … » so its filter never
+gets wider than the search field.
 
 ![My recipes](docs/screenshots/09-carnet.jpg)
 
@@ -261,6 +275,7 @@ flowchart LR
 | `timers.js` | Several timers, ringing, the alarm card |
 | `player.js` | Music state; Spotify back end or demo back end |
 | `music.js` | Music screen, shared controls, library, search, ♥, live volume, device list |
+| `theme.js` | Light / dark switch on the home (`body.dark`, kept in localStorage `kd.theme`) |
 | `queue.js` | Queue sheet: now, « ajoutés par toi » (drag to reorder, remove), then Spotify's |
 | `ctxmenu.js` | Long-press menu on songs, albums, playlists, artists |
 | `nowfull.js` | « En écoute » full screen and the 10-minute screen saver |
@@ -311,7 +326,7 @@ bash tests/run-tests.sh
 
 This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 44 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 46 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the
@@ -326,7 +341,7 @@ Every change that adds or changes a feature, or changes what a screen looks
 like, updates this README in the same commit:
 
 1. Run `bash scripts/screenshots.sh` and check the images in
-   `docs/screenshots/`. A new screen gets a new step in
+   `docs/screenshots/` (light) and `docs/screenshots/dark/`. A new screen gets a new step in
    `tests/e2e/screenshots.mjs` and its own image here.
 2. Describe the feature under **What it does**, and the technical side
    (modules, API, data) under **How it works**.
