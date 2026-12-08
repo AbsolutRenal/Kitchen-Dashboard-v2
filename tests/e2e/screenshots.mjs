@@ -123,6 +123,11 @@ await p.waitForSelector('#queue-sheet .q-row.ro');
 await shot('17-music-queue');
 await p.tap('#queue-close');
 await p.tap('#music-back');
+await p.tap('#music-kinds [data-kind=mix]');           // « Pour toi »
+await p.waitForSelector('#music-list .row');
+await shot('19-music-for-you');
+await p.tap('#music-kinds [data-kind=playlist]');
+await p.waitForSelector('#music-list .row');
 
 // shopping list (ingredients of the ratatouille + one typed item), then ideas
 await p.tap('#back');

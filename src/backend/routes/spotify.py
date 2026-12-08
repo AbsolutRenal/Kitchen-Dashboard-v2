@@ -24,6 +24,9 @@ SCOPES = " ".join([
     "user-library-read", "user-follow-read",
     # « ♥ » on the playing track (PUT/DELETE /me/library).
     "user-library-modify",
+    # « Pour toi »: top tracks and recently played (Spotify's own mixes are
+    # not given to apps). A login without them is asked to log in again.
+    "user-top-read", "user-read-recently-played",
 ])
 TOKEN_URL = "https://accounts.spotify.com/api/token"
 

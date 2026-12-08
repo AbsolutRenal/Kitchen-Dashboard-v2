@@ -2,7 +2,9 @@
 // player block, compact strip on the other screens).
 //
 // The list below the player shows one kind of thing at a time, picked with
-// the chips: Playlists, Albums, Artistes, Titres. Empty search field: the
+// the chips: Playlists, Pour toi, Artistes, Albums, Titres. « Pour toi » holds
+// selections made from the listening history (Spotify does not give its Daily
+// Mix / Discover Weekly to apps). Empty search field: the
 // user's own (« Mes … »). Text in the field: a Spotify search of that kind.
 // Tapping a playlist, album or artist opens its track list, it does not play.
 // Only a tapped track plays, inside the playlist / album it was tapped in.
@@ -15,10 +17,11 @@ import { closeQueue } from './queue.js';
 
 const PLAY = 'M8 5v14l11-7z';
 const PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z';
-const EMOJI = { playlist: '♫', album: '◉', artist: '🎤', track: '♪' };
-const MINE = { playlist: 'Mes playlists', album: 'Mes albums', artist: 'Mes artistes', track: 'Mes titres likés' };
-const NAMES = { playlist: 'Playlists', album: 'Albums', artist: 'Artistes', track: 'Titres' };
-const SCOPE = { album: 'user-library-read', track: 'user-library-read', artist: 'user-follow-read' };
+const EMOJI = { playlist: '♫', album: '◉', artist: '🎤', track: '♪', mix: '✦' };
+const MINE = { playlist: 'Mes playlists', album: 'Mes albums', artist: 'Mes artistes', track: 'Mes titres likés', mix: 'Pour toi' };
+const NAMES = { playlist: 'Playlists', album: 'Albums', artist: 'Artistes', track: 'Titres', mix: 'Titres' };
+const SCOPE = { album: 'user-library-read', track: 'user-library-read', artist: 'user-follow-read', mix: 'user-top-read' };
+const searchKind = (k) => (k === 'mix' ? 'track' : k);   // « Pour toi » + text: search songs
 const CACHE_MS = 5 * 60_000;
 
 let kind = 'playlist';
@@ -191,7 +194,7 @@ async function showList() {
   if (!$('music-list').querySelector('.row')) showMessage('Chargement…');
   let items;
   try {
-    items = q ? await cached(`s:${kind}:${q.toLowerCase()}`, () => player.search(q, kind))
+    items = q ? await cached(`s:${searchKind(kind)}:${q.toLowerCase()}`, () => player.search(q, searchKind(kind)))
       : await cached(`l:${kind}`, () => player.library(kind));
   } catch (e) {
     if (ticket === renders) showError(q ? 'Recherche impossible' : 'Liste indisponible', e);
@@ -219,7 +222,7 @@ async function showDetail() {
   setMode(true);
   $('detail-title').textContent = item.name;
   $('detail-sub').textContent = item.sub || '';
-  $('music-label').textContent = { playlist: 'Playlist', album: 'Album', artist: 'Artiste' }[item.kind];
+  $('music-label').textContent = { playlist: 'Playlist', album: 'Album', artist: 'Artiste', mix: 'Pour toi' }[item.kind];
   showMessage('Chargement…');
   let d;
   try {
@@ -229,12 +232,18 @@ async function showDetail() {
     return;
   }
   if (ticket !== renders) return;
+  if (d.locked) {
+    $('music-label').textContent = 'Playlist';
+    return showMessage('Spotify ne donne pas les titres de cette playlist',
+      el('br'), '(une playlist faite par Spotify, ou celle d’un autre compte).',
+      el('br'), '▶ Lecture et ⤮ Aléatoire la lancent quand même.');
+  }
   item.total = d.tracks.length;
   const n = d.tracks.length;
   $('music-label').textContent = item.kind === 'artist'
     ? 'Artiste'
-    : `${{ playlist: 'Playlist', album: 'Album' }[item.kind]} · ${n} titre${n > 1 ? 's' : ''}`;
-  const inArtist = item.kind === 'artist';
+    : `${{ playlist: 'Playlist', album: 'Album', mix: 'Pour toi' }[item.kind]} · ${n} titre${n > 1 ? 's' : ''}`;
+  const inArtist = item.kind === 'artist' || item.kind === 'mix';   // no Spotify context: a list of songs
   const tap = (t) => () => (inArtist
     ? player.play({ uris: d.tracks.map((x) => x.uri), offsetUri: t.uri })
     : player.play({ contextUri: item.uri, offsetUri: t.uri }));
@@ -257,7 +266,9 @@ function back() {
 
 function playAll(shuffle) {
   const item = views.at(-1);
-  if (item) player.play({ contextUri: item.uri, total: item.total }, { shuffle });
+  if (!item) return;
+  if (item.kind === 'mix') return player.play({ uris: item.tracks.map((t) => t.uri), total: item.tracks.length }, { shuffle });
+  player.play({ contextUri: item.uri, total: item.total }, { shuffle });
 }
 
 const refresh = () => (views.length ? showDetail() : showList());

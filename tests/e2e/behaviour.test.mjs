@@ -234,10 +234,39 @@ await test('music: the device list sends the sound to another Spotify device (Ma
   assert.match(await p.textContent('#dev-btn'), /Ce tableau de bord/);
 });
 
-await test('music: chips in the order Playlists, Artistes, Albums, Titres', async () => {
+await test('music: chips in the order Playlists, Pour toi, Artistes, Albums, Titres', async () => {
   const p = await newPage();
   await go(p, 'music');
-  assert.deepEqual(await p.locator('#music-kinds button').allTextContents(), ['Playlists', 'Artistes', 'Albums', 'Titres']);
+  assert.deepEqual(await p.locator('#music-kinds button').allTextContents(), ['Playlists', 'Pour toi', 'Artistes', 'Albums', 'Titres']);
+});
+
+await test('music « Pour toi »: selections from the listening history open and play as a list; a Spotify mix plays without its songs', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  await p.tap('#music-kinds [data-kind=mix]');
+  await p.waitForSelector('#music-list .row');
+  assert.equal(await p.textContent('#music-label'), 'Pour toi');
+  assert.deepEqual((await p.locator('#music-list .row .t').allTextContents()).map((t) => t.trim()),
+    ['Tes titres du moment', 'Tes classiques', 'Écoutés récemment']);
+  await p.locator('#music-list .row').first().tap();
+  await p.waitForSelector('#music-detail-head:not([hidden])');
+  assert.match(await p.textContent('#music-label'), /Pour toi · 5 titres/);
+  const second = (await p.locator('#music-list .row .t').nth(1).textContent()).trim();
+  await p.locator('#music-list .row').nth(1).tap();
+  await p.waitForFunction((t) => document.getElementById('now-title').textContent === t, second);
+  await p.tap('#detail-play');
+  const first = (await p.locator('#music-list .row .t').first().textContent()).trim();
+  await p.waitForFunction((t) => document.getElementById('now-title').textContent === t, first);
+  // a Daily Mix saved in the library: its songs are not given, Lecture still plays it
+  await p.tap('#music-back');
+  await p.tap('#music-kinds [data-kind=playlist]');
+  await p.locator('#music-list .row', { hasText: 'Daily Mix 1' }).tap();
+  await p.waitForSelector('#music-detail-head:not([hidden])');
+  assert.match(await p.textContent('#music-list'), /ne donne pas les titres/);
+  const before = await p.textContent('#now-title');
+  await p.tap('#detail-play');
+  await p.waitForFunction((t) => document.getElementById('now-title').textContent !== t, before);
+  assert.deepEqual(p.errors, []);
 });
 
 await test('music: the cover opens « En écoute » full screen, which follows the song; ✕ closes it', async () => {
@@ -823,7 +852,7 @@ await test('Music tab: Mes playlists by default; tapping a playlist opens its tr
   await go(p, 'music');
   await p.waitForSelector('#music-list .row');
   assert.equal(await p.textContent('#music-label'), 'Mes playlists');
-  assert.equal(await p.locator('#music-list .row').count(), 3);
+  assert.equal(await p.locator('#music-list .row').count(), 4);
   const before = await p.textContent('#now-title');
   await p.locator('#music-list .row', { hasText: 'Apéro' }).tap();
   await p.waitForSelector('#music-detail-head:not([hidden])');

@@ -153,7 +153,16 @@ screen shows what is playing, with:
   music moves there, still playing. Bring it back to the dashboard the same way.
 
 Below that, you can browse **your** playlists, followed artists, albums or
-liked songs, or search all of Spotify by kind. Opening a playlist or an album
+liked songs, or search all of Spotify by kind. **« Pour toi »** holds three
+selections made from your listening: « Tes titres du moment », « Tes
+classiques » and « Écoutés récemment »; each opens, plays in order or
+shuffled (the first time, « Pour toi » asks you to log in to Spotify again
+for two new permissions). Spotify's own mixes (Daily Mix, Discover Weekly, Release Radar,
+radios) are not given to apps since late 2024. A mix you save in your library
+in the Spotify app shows in your playlists and plays with « Lecture » or
+« Aléatoire », but Spotify does not give its songs, so the dashboard says so
+instead of listing them (since February 2026 only your own playlists list
+their songs). Opening a playlist or an album
 lists its songs without playing anything yet. « Lecture » plays it in order,
 « Aléatoire » shuffles it, and tapping a song plays from that song, also
 when shuffle is on (Spotify would otherwise start on a random song). A small
@@ -187,6 +196,10 @@ controls, or a swipe down, closes it.
 | Where the sound plays | Long press on a song |
 |---|---|
 | ![Devices](docs/screenshots/15-music-devices.jpg) | ![Menu](docs/screenshots/18-music-menu.jpg) |
+
+| « Pour toi » | |
+|---|---|
+| ![For you](docs/screenshots/19-music-for-you.jpg) | Selections from your listening history: what you play these weeks, your all-time favourites, and the last songs played. Spotify's own Daily Mix are not available to apps. |
 
 | Queue | Full screen / screen saver |
 |---|---|
@@ -329,7 +342,7 @@ bash tests/run-tests.sh
 
 This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 47 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 48 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the

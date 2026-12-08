@@ -234,6 +234,15 @@ DEMO_ALBUMS.forEach((a) => { a.goArtist = DEMO_ARTISTS[a.artist]; });
 const DEMO_PLAYLISTS = [['Cuisine du dimanche', [0, 1, 2, 3, 4, 5, 6, 7]], ['Apéro', [7, 3, 1, 5]], ['Jazz en cuisine', [0, 4, 2]]]
   .map(([name, tracks], i) => ({ kind: 'playlist', id: 'p' + i, uri: 'demo:playlist:' + i, name, tracks, sub: tracks.length + ' titres', image: cover(i + 1, '♫') }));
 const DEMO_LIKED = [3, 0, 5];
+// « Pour toi »: built from the listening history (Spotify: /me/top, /me/player/recently-played).
+const mixOf = (id, name, sub, tracks) => ({ kind: 'mix', id, uri: 'kd:mix:' + id, name, sub, tracks, image: tracks[0]?.image || '' });
+const DEMO_MIXES = [
+  mixOf('now', 'Tes titres du moment', 'Ce que tu écoutes ces dernières semaines', [5, 2, 7, 0, 3].map((i) => DEMO_TRACKS[i])),
+  mixOf('always', 'Tes classiques', 'Tes titres les plus écoutés depuis longtemps', [0, 3, 1, 6].map((i) => DEMO_TRACKS[i])),
+  mixOf('recent', 'Écoutés récemment', 'Les derniers titres joués', [1, 4, 6].map((i) => DEMO_TRACKS[i])),
+];
+// A Spotify-made mix saved in the library: it plays, but its songs are not given to the app.
+DEMO_PLAYLISTS.push({ kind: 'playlist', id: 'p3', uri: 'demo:playlist:3', name: 'Daily Mix 1', tracks: [2, 6, 1, 4], sub: 'Spotify', image: cover(4, '♫'), locked: true });
 
 function demoTracksOf(uri) {
   const [, kind, n] = uri.split(':');
@@ -321,7 +330,7 @@ function demoBackend() {
       const first = offsetUri ? byUri(offsetUri) : sh ? list[Math.floor(Math.random() * list.length)] : list[0];
       start(list, contextUri || null, first, sh);
     },
-    library: (kind) => (kind === 'track' ? DEMO_LIKED.map((i) => DEMO_TRACKS[i]) : pick(kind, '')),
+    library: (kind) => (kind === 'track' ? DEMO_LIKED.map((i) => DEMO_TRACKS[i]) : kind === 'mix' ? DEMO_MIXES : pick(kind, '')),
     savedMany: (uris) => uris.map((uri) => (uri.includes(':album:') ? DEMO_SAVED_ALBUMS.has(uri) : DEMO_LIKED.includes(byUri(uri)))),
     setSaved(uri, on) {
       if (uri.includes(':album:')) return on ? DEMO_SAVED_ALBUMS.add(uri) : DEMO_SAVED_ALBUMS.delete(uri);
@@ -333,6 +342,8 @@ function demoBackend() {
     devices: () => DEMO_DEVICES.map((d) => ({ ...deviceOf(d.id), active: d.id === active })),
     transfer({ id }) { active = id; (window.kdDemoTransfers ||= []).push(id); setState({ device: { ...deviceOf(id), active: true } }); },
     detail(item) {
+      if (item.kind === 'mix') return { name: item.name, sub: item.sub, image: item.image, tracks: item.tracks };
+      if (item.locked) return { name: item.name, sub: item.sub, image: item.image, tracks: [], locked: true };
       const tracks = demoTracksOf(item.uri).map((i) => DEMO_TRACKS[i]);
       const albums = item.kind === 'artist' ? DEMO_ALBUMS.filter((a) => a.artist === byUri(item.uri)) : [];
       return { name: item.name, sub: item.sub, image: item.image, tracks, albums };
@@ -395,6 +406,29 @@ function spotifyBackend(onError) {
   }
 
   const asDevice = (d) => d && { id: d.id, name: d.name, type: d.type, active: !!d.is_active, self: !!deviceId && d.id === deviceId };
+
+  // « Pour toi »: what the API still gives about the user's listening (Spotify's
+  // own Daily Mix / Discover Weekly are not given to apps). A list that fails or
+  // is empty is left out; all failing is an error.
+  async function mixes() {
+    const uniq = (ts) => ts.filter((t, i) => t && t.uri && ts.findIndex((x) => x?.uri === t.uri) === i);
+    const lists = await Promise.allSettled([
+      page('/me/top/tracks?time_range=short_term').then((r) => (r.items || []).map((t) => asTrack(t))),
+      page('/me/top/tracks?time_range=long_term').then((r) => (r.items || []).map((t) => asTrack(t))),
+      page('/me/player/recently-played').then((r) => (r.items || []).map((x) => asTrack(x.track))),
+    ]);
+    const names = [
+      ['now', 'Tes titres du moment', 'Ce que tu écoutes ces dernières semaines'],
+      ['always', 'Tes classiques', 'Tes titres les plus écoutés depuis longtemps'],
+      ['recent', 'Écoutés récemment', 'Les derniers titres joués'],
+    ];
+    if (lists.every((l) => l.status === 'rejected')) throw lists[0].reason;
+    return lists.map((l, i) => {
+      const tracks = l.status === 'fulfilled' ? uniq(l.value) : [];
+      const [id, name, sub] = names[i];
+      return tracks.length && { kind: 'mix', id, uri: 'kd:mix:' + id, name, sub: `${sub} · ${tracks.length} titres`, tracks, image: tracks[0].image || tracks[0].art || '' };
+    }).filter(Boolean);
+  }
 
   function fromApi(p) {               // GET /me/player → our state
     if (!p || !p.item) return setState({ known: false, isPlaying: false, device: asDevice(p?.device) || null });
@@ -524,6 +558,7 @@ function spotifyBackend(onError) {
       if (kind === 'playlist') return ((await page('/me/playlists')).items || []).map(asPlaylist).filter(Boolean);
       if (kind === 'album') return ((await page('/me/albums')).items || []).map((x) => asAlbum(x.album)).filter(Boolean);
       if (kind === 'track') return ((await page('/me/tracks')).items || []).map((x) => asTrack(x.track)).filter(Boolean);
+      if (kind === 'mix') return mixes();
       const r = await page('/me/following?type=artist');
       return (r.artists?.items || []).map(asArtist).filter(Boolean);
     },
@@ -534,6 +569,7 @@ function spotifyBackend(onError) {
       return items.map({ playlist: asPlaylist, album: asAlbum, artist: asArtist, track: (t) => asTrack(t) }[kind]).filter(Boolean);
     },
     async detail(item) {
+      if (item.kind === 'mix') return { name: item.name, sub: item.sub, image: item.image, tracks: item.tracks };
       if (item.kind === 'album') {
         const a = await web(`/albums/${item.id}`);
         let tracks = (a.tracks?.items || []).map((t) => asTrack(t, a));
@@ -548,7 +584,12 @@ function spotifyBackend(onError) {
       if (item.kind === 'playlist') {
         let r;
         try { r = await page(`/playlists/${item.id}/items`); }
-        catch (e) { if (e.status !== 404) throw e; r = await page(`/playlists/${item.id}/tracks`); }
+        catch (e) {
+          if (e.status === 401) throw e;
+          // Not the user's own playlist (Spotify's mixes, someone else's): since
+          // Feb. 2026 Spotify gives its name, not its songs. It still plays.
+          return { name: item.name, sub: item.sub, image: item.image, tracks: [], locked: true };
+        }
         let rows = r.items || [];
         let next = r.next;
         while (next && rows.length < 300) {

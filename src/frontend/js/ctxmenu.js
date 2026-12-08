@@ -38,7 +38,7 @@ async function actions(item) {
   const saved = item.kind === 'track' || item.kind === 'album' ? await player.isSaved(item.uri).catch(() => false) : false;
   const queue = (next) => async () => added(player.enqueue(await tracksOf(item), { next }), next);
   const play = (shuffle) => async () => {
-    if (item.kind === 'artist') {
+    if (item.kind === 'artist' || item.kind === 'mix') {   // no Spotify context: play the songs
       const tracks = await tracksOf(item);
       return player.play({ uris: tracks.map((t) => t.uri), total: tracks.length }, { shuffle });
     }
@@ -54,11 +54,12 @@ async function actions(item) {
       item.goAlbum ? it('◉', 'Voir l’album', () => api.openDetail(item.goAlbum)) : null,
     ];
   }
-  const what = { album: 'l’album', playlist: 'la playlist', artist: 'ses titres' }[item.kind];
+  const what = { album: 'l’album', playlist: 'la playlist', artist: 'ses titres', mix: 'la sélection' }[item.kind];
+  const locked = item.kind === 'playlist' && (await player.detail(item).catch(() => null))?.locked;   // songs not given: nothing to queue
   return [
     it('▶', item.kind === 'artist' ? 'Lire ses titres' : `Lire ${what}`, play(false)),
     it('⤮', 'Lire en aléatoire', play(true)),
-    it('☰', `Ajouter ${what} à la file`, queue(false)),
+    locked ? null : it('☰', `Ajouter ${what} à la file`, queue(false)),
     item.kind === 'album' ? await like(saved ? 'Retirer de mes albums' : 'Ajouter à mes albums', !saved) : null,
     item.goArtist ? it('🎤', 'Voir l’artiste', () => api.openDetail(item.goArtist)) : null,
   ];
@@ -75,7 +76,7 @@ async function openFor(row) {
   document.body.append(lift);
   $('ctx-dim').hidden = false;
   const menu = $('ctx-menu');
-  const kindLabel = { album: 'Album', playlist: 'Playlist', artist: 'Artiste', track: '' }[item.kind];
+  const kindLabel = { album: 'Album', playlist: 'Playlist', artist: 'Artiste', mix: 'Pour toi', track: '' }[item.kind];
   menu.replaceChildren(el('div', { class: 'ctx-hd' }, thumb(item.image, EMOJI[item.kind] || '♪'),
     el('div', { class: 'tx' }, el('b', { textContent: item.name }),
       el('span', { textContent: [kindLabel, item.kind === 'artist' ? '' : item.sub].filter(Boolean).join(' · ') }))));

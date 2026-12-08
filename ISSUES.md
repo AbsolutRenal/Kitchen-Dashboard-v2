@@ -24,6 +24,17 @@ risk; close it with the commit and the test that proves the fix.
   as text to copy and paste. Still to try: the phone camera offers to copy
   it; the cost line counts the real usage after a request.
 
+### MUSIC-003 Spotify's own mixes are not available
+- Daily Mix, Discover Weekly, Release Radar, radios and the « made for you »
+  home are not given to apps in development mode (404 since Nov. 2024; no
+  endpoint for the home feed). Since Feb. 2026 a playlist the user does not own
+  gives its name but not its songs. So: « Pour toi » is built from
+  `/me/top/tracks` (short and long term) and `/me/player/recently-played`
+  (scopes `user-top-read`, `user-read-recently-played`: log in again once), and
+  a saved Spotify mix plays as a context without its list of songs.
+- To check on the Pi (Dec 8 2026): that a saved Daily Mix shows in « Mes
+  playlists » and plays, and that the three « Pour toi » lists fill.
+
 ### MUSIC-002 Queue, long press and full screen not yet tried with the real Spotify
 - Built Dec 6 2026 and tested with the demo music only. To check on the Pi:
   « Ajouter à la file » then « Suivant » plays it (`POST /me/player/queue`),

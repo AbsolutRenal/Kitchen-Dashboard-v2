@@ -91,7 +91,7 @@ def test_spotify_status_lists_scopes_a_v1_login_lacks(client, tmp_path):
          "scope": "streaming user-read-email playlist-read-private"}))
     st = client.get("/api/spotify/status").json
     assert st["logged_in"] is True
-    assert {"user-library-read", "user-follow-read"} <= set(st["missing_scopes"])
+    assert {"user-library-read", "user-follow-read", "user-top-read", "user-read-recently-played"} <= set(st["missing_scopes"])
 
 
 def test_frontend_is_served_without_cache(client):
