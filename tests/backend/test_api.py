@@ -186,7 +186,7 @@ def test_weather_city_with_department_picks_the_right_town(client, monkeypatch, 
         {"name": "Montreuil", "latitude": 48.86, "longitude": 2.44, "country_code": "FR", "country": "France",
          "admin1": "Île-de-France", "admin2": "Seine-Saint-Denis", "postcodes": ["93100"]},
         {"name": "Montreuil", "latitude": 50.46, "longitude": 1.76, "country_code": "FR", "country": "France",
-         "admin1": "Île-de-France", "admin2": "Pas-de-Calais", "postcodes": ["62170"]},
+         "admin1": "Hauts-de-France", "admin2": "Pas-de-Calais", "postcodes": ["62170"]},
     ]
     asked = []
 
@@ -216,7 +216,7 @@ def test_weather_unknown_city_says_which(client, monkeypatch):
 
     class Resp:
         def raise_for_status(self): pass
-        def json(self): return {"results": [{"name": "Montreuil", "latitude": 1, "longitude": 1, "admin2": "Pas-de-Calais"}]}
+        def json(self): return {"results": [{"name": "Montreuil", "latitude": 1, "longitude": 1, "admin2": "Seine-Saint-Denis"}]}
     monkeypatch.setattr(weather.requests, "get", lambda url, params, timeout: Resp())
     r = client.get("/api/weather")
     assert r.status_code == 503 and "Montreuil, Bretagne" in r.json["detail"]

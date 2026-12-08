@@ -39,7 +39,7 @@ def _fold(text: str) -> str:
 
 def _split_city(city: str) -> tuple[str, str]:
     """« Montreuil, Pas-de-Calais », « Montreuil en Pas-de-Calais » or « Montreuil (62) »
-    → ("Montreuil", "Pas-de-Calais" / "78"). Several towns share a name; the hint picks one."""
+    → ("Montreuil", "Pas-de-Calais" / "62"). Several towns share a name; the hint picks one."""
     m = re.match(r"^(.+?)\s*(?:,|\(|\s+en\s+|\s+dans\s+l[ae']\s*)\s*(.+?)\)?$", city)
     return (m.group(1).strip(), m.group(2).strip()) if m else (city, "")
 

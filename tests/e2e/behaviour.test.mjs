@@ -215,7 +215,7 @@ await test('music: the device list sends the sound to another Spotify device (Ma
   await p.tap('#dev-btn');
   await p.waitForSelector('#dev-pop .dev-row');
   const names = await p.locator('#dev-pop .dev-row .t').allTextContents();
-  assert.deepEqual(names, ['Ce tableau de bord', 'Enceinte salon', 'Téléphone', 'Ordinateur du salon'], 'this dashboard first');
+  assert.deepEqual(names, ['Ce tableau de bord', 'Enceinte salon', 'Ordinateur du salon', 'Téléphone'], 'this dashboard first');
   assert.match(await p.textContent('#dev-pop .dev-row.on'), /Ce tableau de bord.*En écoute ici/);
   await p.locator('#dev-pop .dev-row', { hasText: 'Ordinateur du salon' }).tap();
   assert.equal(await p.isVisible('#dev-pop'), false, 'list closes after a choice');

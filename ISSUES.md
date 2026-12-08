@@ -15,10 +15,10 @@ risk; close it with the commit and the test that proves the fix.
 
 ### PHASE2-001 Phone QR code and cost line not yet confirmed on the Pi
 - Claude ideas confirmed on the Pi (Dec 5 2026), on the dashboard with a key.
-- First try on the Pi: « unknown city: Montreuil en Pas-de-Calais » (two towns
-  share the name; the whole text was sent to the geocoder). Fixed: the
-  department after « en », a comma or in brackets picks the town. Confirmed
-  on the Pi (Dec 5 2026): Montreuil (Pas-de-Calais) weather shows.
+- First try on the Pi: « unknown city » for a town whose name is shared by
+  two towns (the whole text, department included, was sent to the
+  geocoder). Fixed: the department after « en », a comma or in brackets
+  picks the town. Confirmed on the Pi (Dec 5 2026).
 - The QR code first held a `claude.ai/new?q=` link: on the phone the Claude
   app opened but without the request (Dec 5 2026). It now holds the request
   as text to copy and paste. Still to try: the phone camera offers to copy

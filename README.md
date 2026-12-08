@@ -149,7 +149,7 @@ screen shows what is playing, with:
 - a volume slider that follows your finger live;
 - **♥** to add the playing song to your liked songs, or remove it;
 - **where the sound plays**: the button at the top right lists your Spotify
-  devices (this dashboard, your Mac, your phone, a speaker…). Tap one and the
+  devices (this dashboard, a computer, your phone, a speaker…). Tap one and the
   music moves there, still playing. Bring it back to the dashboard the same way.
 
 Below that, you can browse **your** playlists, followed artists, albums or
@@ -329,7 +329,7 @@ On the Mac the app uses port 5050, because AirPlay owns 5000. Installing on the
 Pi, the keys in `.env` (Spotify, Anthropic, the weather town) and the V1 → V2
 migration are described in [INSTALL.md](INSTALL.md).
 
-**Deploying** is a push. From the Mac, `git push pi master` sends the code to
+**Deploying** is a push. From your computer, `git push pi master` sends the code to
 the Pi. A post-receive hook there checks it out, installs the dependencies
 and restarts the `kitchen-backend` and `kitchen-kiosk` services. `.env` (the
 Spotify keys) and `data/` (saved recipes, Spotify login) stay on the Pi and
