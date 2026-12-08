@@ -62,4 +62,7 @@ export function initDragScroll() {
   document.addEventListener('pointermove', onMove, { capture: true, passive: false });
   document.addEventListener('pointerup', onUp, true);
   document.addEventListener('pointercancel', () => { drag = null; }, true);
+  // A press on a picture (covers, recipe photos) must scroll, not start the
+  // browser's own drag of the image: that would cancel the pointer and the scroll.
+  document.addEventListener('dragstart', (e) => e.preventDefault(), true);
 }

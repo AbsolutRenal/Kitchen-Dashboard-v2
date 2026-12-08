@@ -914,6 +914,25 @@ await test('French date and clock on the home screen', async () => {
   assert.match(await p.textContent('#date'), /^(Lundi|Mardi|Mercredi|Jeudi|Vendredi|Samedi|Dimanche) \d+ \S+$/);
 });
 
+await test('a drag that starts on a picture scrolls the list (no native image drag)', async () => {
+  const p = await newPage();
+  await go(p, 'music');
+  await p.locator('#music-list .row').first().tap();
+  await p.waitForSelector('#music-detail-head:not([hidden])');
+  const img = p.locator('#music-list .row img').first();
+  await img.waitFor();
+  const blocked = await img.evaluate((e) => !e.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true })));
+  assert.equal(blocked, true, 'dragstart on an image is cancelled');
+  assert.equal(await img.evaluate((e) => getComputedStyle(e).webkitUserDrag), 'none');
+  const list = p.locator('#music-list');
+  const b = await img.boundingBox();
+  await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await p.mouse.down();
+  for (let i = 1; i <= 10; i++) await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2 - i * 12);
+  await p.mouse.up();
+  assert.ok(await list.evaluate((e) => e.scrollTop) > 20, 'the list scrolled');
+});
+
 await test('lists scroll by dragging, also when the screen sends mouse events (Pi); a drag does not tap', async () => {
   const p = await newPage();
   await go(p, 'music');

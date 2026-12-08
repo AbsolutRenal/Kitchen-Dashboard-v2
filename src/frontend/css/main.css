@@ -37,6 +37,7 @@ input { font: inherit; color: inherit; user-select: text; -webkit-user-select: t
 .scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
 .scroll::-webkit-scrollbar { display: none; }
 [hidden] { display: none !important; }
+img { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }   /* no native image drag: touch scrolls */
 .serif { font-family: var(--serif); }
 .mut { color: var(--muted); }
 .small { font-size: 12px; }

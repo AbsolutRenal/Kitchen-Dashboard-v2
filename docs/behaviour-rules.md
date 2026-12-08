@@ -8,6 +8,7 @@ Tests: `tests/e2e/behaviour.test.mjs` (Chromium, 800×480, touch events).
 | C2/C3 | Replaced by the zen design (user's choice, Dec 2026): home in blocks, pushed screens with « ← » | « home in blocks … », « « ← » goes back … », « search → results → recipe … » |
 | C4 | Music controls everywhere, no music search in the widget | home player block and strip: prev / play / next only (« player block … », « Aléatoire … ») |
 | C18 | Dark from sunset to sunrise by itself; the home switch overrides it until the next sunrise / sunset; the whole interface follows, kept after a restart | « dark theme: automatic … » |
+| C20 | A drag that starts on a picture scrolls; the browser never drags the image | « a drag that starts on a picture … » |
 | C19 | Carnet filters never wider than the filter field (site name cut with « … », count always shown); the player strip always 250 px wide (over the list), whatever the song | « Carnet: a long site name … » |
 | C5 | Virtual keyboard, closes on validation, never hides the field | four « C5 » tests |
 | C6 | App keyboard in the app; system keyboard on third-party pages | no third-party pages any more (ADR-001) |
