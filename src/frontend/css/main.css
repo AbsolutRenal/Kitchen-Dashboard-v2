@@ -576,6 +576,9 @@ body.dark .q-row { box-shadow: none; }
 body.dark .q-row .del { background: #38433c; }
 body.dark .q-row .h { color: #7b857e; }
 body.dark .q-row.now .tx b { color: #b9cdb3; }
+body.dark .q-row.now { background: var(--sage-soft); }
+body.dark .q-row.ro { background: transparent; }   /* only while pressed */
+body.dark .q-row.ro:active { background: var(--sage-soft); }
 body.dark .q-ghost { border-color: #4a554e; }
 body.dark .q-count { color: #16201b; }
 body.dark #s-recipe::before { background: linear-gradient(rgba(36, 42, 37, 0.75), rgba(36, 42, 37, 0.45) 70%, transparent); }

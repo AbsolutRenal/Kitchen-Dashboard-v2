@@ -105,6 +105,21 @@ await test('Carnet: a long site name is cut within the filter field width, its c
   assert.ok(c.x + c.width <= field.x + field.width + 0.5, `chip ends at ${c.x + c.width}, field at ${field.x + field.width}`);
 });
 
+await test('dark theme: in the queue, the songs Spotify plays next have no background (only while pressed), like in light', async () => {
+  for (const dark of [false, true]) {
+    const p = await newPage();
+    await p.evaluate((d) => localStorage.setItem('kd.theme', JSON.stringify({ mode: d ? 'dark' : 'light', until: Date.now() + 3600_000 })), dark);
+    await p.reload();
+    await go(p, 'music');
+    await p.tap('#queue-btn');
+    await p.waitForSelector('#queue-sheet .q-row.ro');
+    const bg = await p.locator('#queue-sheet .q-row.ro').first().evaluate((e) => getComputedStyle(e).backgroundColor);
+    assert.equal(bg, 'rgba(0, 0, 0, 0)', (dark ? 'dark' : 'light') + ': ' + bg);
+    const now = await p.locator('#queue-sheet .q-row.now').evaluate((e) => getComputedStyle(e).backgroundColor);
+    assert.notEqual(now, 'rgba(0, 0, 0, 0)', 'the song playing keeps its tint');
+  }
+});
+
 await test('dark theme: automatic from sunset to sunrise; the home switch overrides it until the next one; kept after a restart', async () => {
   const p = await newPage(undefined, { clock: true });              // fake weather: sunrise 08:30, sunset 17:00
   const dark = () => p.evaluate(() => document.body.classList.contains('dark'));
