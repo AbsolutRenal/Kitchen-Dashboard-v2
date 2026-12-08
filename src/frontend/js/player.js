@@ -178,6 +178,9 @@ export const play = (what, { shuffle } = {}) => backend?.play(what, shuffle);
 // kind: playlist | album | artist | track.
 export const KINDS = ['playlist', 'album', 'artist', 'track'];
 export const library = (kind) => backend?.library(kind) ?? [];
+/** One page of the user's own playlists / albums / liked songs / artists:
+ *  { items, next } — pass next back for the following page (null: the end). */
+export const libraryPage = (kind, next = null) => backend?.libraryPage(kind, next) ?? { items: [], next: null };
 export const search = (q, kind) => backend?.search(q, kind) ?? [];
 /** Inside a playlist / album / artist: { name, sub, image, tracks, albums }. */
 export const detail = (item) => backend?.detail(item);
@@ -331,6 +334,12 @@ function demoBackend() {
       start(list, contextUri || null, first, sh);
     },
     library: (kind) => (kind === 'track' ? DEMO_LIKED.map((i) => DEMO_TRACKS[i]) : kind === 'mix' ? DEMO_MIXES : pick(kind, '')),
+    libraryPage(kind, next) {
+      const all = kind === 'track' ? DEMO_LIKED.map((i) => DEMO_TRACKS[i]) : pick(kind, '');
+      const size = window.kdDemoPage || 50, from = next || 0;   // the tests use tiny pages
+      window.kdDemoPages = (window.kdDemoPages || 0) + 1;
+      return { items: all.slice(from, from + size), next: from + size < all.length ? from + size : null };
+    },
     savedMany: (uris) => uris.map((uri) => (uri.includes(':album:') ? DEMO_SAVED_ALBUMS.has(uri) : DEMO_LIKED.includes(byUri(uri)))),
     setSaved(uri, on) {
       if (uri.includes(':album:')) return on ? DEMO_SAVED_ALBUMS.add(uri) : DEMO_SAVED_ALBUMS.delete(uri);
@@ -554,6 +563,14 @@ function spotifyBackend(onError) {
       if (late) await shuffleCall(shuffle).catch(() => {});
       if (shuffle !== undefined) setState({ shuffle });
     }),
+    // The whole library, page by page as the list scrolls (50 a page).
+    async libraryPage(kind, next) {
+      const path = { playlist: '/me/playlists', album: '/me/albums', track: '/me/tracks', artist: '/me/following?type=artist' }[kind];
+      let r = next ? await web(next.replace('https://api.spotify.com/v1', '')) : await page(path);
+      if (kind === 'artist') r = r.artists || {};
+      const map = { playlist: asPlaylist, album: (x) => asAlbum(x.album), track: (x) => asTrack(x.track), artist: asArtist }[kind];
+      return { items: (r.items || []).map(map).filter(Boolean), next: r.next || null };
+    },
     async library(kind) {
       if (kind === 'playlist') return ((await page('/me/playlists')).items || []).map(asPlaylist).filter(Boolean);
       if (kind === 'album') return ((await page('/me/albums')).items || []).map((x) => asAlbum(x.album)).filter(Boolean);

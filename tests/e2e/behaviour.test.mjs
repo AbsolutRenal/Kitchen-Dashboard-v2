@@ -240,6 +240,21 @@ await test('music: chips in the order Playlists, Pour toi, Artistes, Albums, Tit
   assert.deepEqual(await p.locator('#music-kinds button').allTextContents(), ['Playlists', 'Pour toi', 'Artistes', 'Albums', 'Titres']);
 });
 
+await test('music: my playlists, albums, artists and liked songs are complete, loaded page by page as the list scrolls', async () => {
+  const p = await newPage();
+  await p.evaluate(() => { window.kdDemoPage = 1; });              // one item a page
+  await go(p, 'music');
+  await p.waitForFunction(() => document.querySelectorAll('#music-list .row').length === 4);
+  assert.ok(await p.evaluate(() => window.kdDemoPages) >= 4, 'several pages asked');
+  await p.tap('#music-kinds [data-kind=track]');
+  await p.waitForFunction(() => document.querySelectorAll('#music-list .row').length === 3);
+  const names = (await p.locator('#music-list .row .t').allTextContents()).map((t) => t.trim());
+  assert.equal(new Set(names).size, 3, 'each song once');
+  await p.locator('#music-list .row').nth(2).tap();                // the last one, from a later page
+  await p.waitForFunction((t) => document.getElementById('now-title').textContent === t, names[2]);
+  assert.deepEqual(p.errors, []);
+});
+
 await test('music « Pour toi »: selections from the listening history open and play as a list; a Spotify mix plays without its songs', async () => {
   const p = await newPage();
   await go(p, 'music');

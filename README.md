@@ -153,7 +153,8 @@ screen shows what is playing, with:
   music moves there, still playing. Bring it back to the dashboard the same way.
 
 Below that, you can browse **your** playlists, followed artists, albums or
-liked songs, or search all of Spotify by kind. **« Pour toi »** holds three
+liked songs, all of them: the list loads 50 at a time and the next ones come
+as you scroll near the end. You can also search all of Spotify by kind. **« Pour toi »** holds three
 selections made from your listening: « Tes titres du moment », « Tes
 classiques » and « Écoutés récemment »; each opens, plays in order or
 shuffled (the first time, « Pour toi » asks you to log in to Spotify again
@@ -342,7 +343,7 @@ bash tests/run-tests.sh
 
 This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 48 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 49 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the

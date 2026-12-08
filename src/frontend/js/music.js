@@ -153,7 +153,8 @@ function showError(prefix, e) {
 
 /** Tracks tapped in a list of tracks (search results, liked tracks). */
 function playTrack(t, list) {
-  if (list) return player.play({ uris: list.map((x) => x.uri), offsetUri: t.uri });
+  // Liked songs: from the tapped one on (a play request takes a limited list).
+  if (list) return player.play({ uris: list.slice(Math.max(0, list.indexOf(t))).slice(0, 100).map((x) => x.uri), offsetUri: t.uri });
   if (t.contextUri) return player.play({ contextUri: t.contextUri, offsetUri: t.uri });   // continues with its album
   return player.play({ uris: [t.uri] });
 }
@@ -192,10 +193,15 @@ async function showList() {
       loginLink('→ Se reconnecter à Spotify'));
   }
   if (!$('music-list').querySelector('.row')) showMessage('Chargement…');
-  let items;
+  let items, paged = null;
   try {
-    items = q ? await cached(`s:${searchKind(kind)}:${q.toLowerCase()}`, () => player.search(q, searchKind(kind)))
-      : await cached(`l:${kind}`, () => player.library(kind));
+    if (q) items = await cached(`s:${searchKind(kind)}:${q.toLowerCase()}`, () => player.search(q, searchKind(kind)));
+    else if (kind === 'mix') items = await cached('l:mix', () => player.library('mix'));
+    else {
+      // The whole library, a page at a time: more rows come as the list nears its end.
+      paged = await cached(`l:${kind}`, async () => ({ kind, ...(await player.libraryPage(kind)) }));
+      items = paged.items;
+    }
   } catch (e) {
     if (ticket === renders) showError(q ? 'Recherche impossible' : 'Liste indisponible', e);
     return;
@@ -203,11 +209,31 @@ async function showList() {
   if (ticket !== renders) return;
   if (!items.length) return showMessage(q ? 'Aucun résultat.' : `Rien dans ${MINE[kind].toLowerCase()}.`);
   const likedList = !q && kind === 'track' ? items : null;
-  $('music-list').replaceChildren(...items.map((it) => row(it,
-    it.kind === 'track' ? () => playTrack(it, likedList) : () => openDetail(it))));
+  const rowOf = (it) => row(it, it.kind === 'track' ? () => playTrack(it, likedList) : () => openDetail(it));
+  $('music-list').replaceChildren(...items.map(rowOf));
   $('music-list').scrollTop = 0;
+  more = paged ? { paged, rowOf, ticket, busy: false } : null;
   renderState(player.getState());
   markLiked();
+  loadMore();
+}
+
+// Next page of the library when the list nears its end (or does not fill the screen yet).
+let more = null;
+async function loadMore() {
+  const m = more, list = $('music-list');
+  if (!m || m.busy || !m.paged.next || views.length) return;
+  if (list.scrollTop + list.clientHeight < list.scrollHeight - 400) return;
+  m.busy = true;
+  try {
+    const r = await player.libraryPage(m.paged.kind, m.paged.next);
+    if (m !== more || m.ticket !== renders) return;
+    m.paged.items.push(...r.items);       // the cached list grows too: coming back shows it all
+    m.paged.next = r.next;
+    list.append(...r.items.map(m.rowOf));
+    markLiked();
+  } catch { /* try again on the next scroll */ } finally { m.busy = false; }
+  if (m === more) loadMore();             // still near the end: keep going
 }
 
 // ------------------------------------------------------------------ detail view
@@ -314,6 +340,7 @@ async function toggleLike() {
 
 // ------------------------------------------------------------------ init
 export function initMusic() {
+  $('music-list').addEventListener('scroll', () => loadMore(), { passive: true });
   // Same buttons on the music screen, the home player block and the strip (shuffle: music screen only).
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-action]');
