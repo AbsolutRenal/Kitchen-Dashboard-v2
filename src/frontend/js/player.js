@@ -479,6 +479,30 @@ function spotifyBackend(onError) {
     }
     sdkPlayer.connect();
   };
+
+  // The SDK never reconnects by itself: after a network drop or a long idle
+  // the page silently leaves Spotify's device list until the browser restarts.
+  // Watchdog: once a minute, check that this page is still listed; after two
+  // misses in a row (the first one may be a reconnect in progress), reconnect.
+  let misses = 0;
+  function reconnect() {
+    if (!sdkPlayer) return;
+    console.warn('[spotify] device missing, reconnecting');
+    deviceId = null; misses = 0;
+    try { sdkPlayer.disconnect(); } catch (e) { /* already gone */ }
+    setTimeout(() => sdkPlayer.connect(), 2000);
+  }
+  async function watchdog() {
+    if (!sdkPlayer) return;
+    try {
+      const { devices = [] } = (await web('/me/player/devices')) || {};
+      const listed = !!deviceId && devices.some((d) => d.id === deviceId);
+      misses = listed ? 0 : misses + 1;
+      if (misses >= 2) reconnect();
+    } catch (e) { /* offline or not logged in: try again next time */ }
+  }
+  setInterval(watchdog, 60000);
+  window.addEventListener('online', () => setTimeout(reconnect, 3000));
   const s = document.createElement('script');
   s.src = 'https://sdk.scdn.co/spotify-player.js';
   document.head.append(s);

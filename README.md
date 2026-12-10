@@ -151,6 +151,8 @@ screen shows what is playing, with:
 - **where the sound plays**: the button at the top right lists your Spotify
   devices (this dashboard, a computer, your phone, a speaker…). Tap one and the
   music moves there, still playing. Bring it back to the dashboard the same way.
+  If Spotify loses the dashboard (network drop, long idle), it comes back in
+  the list by itself within about two minutes.
 
 Below that, you can browse **your** playlists, followed artists, albums or
 liked songs, all of them: the list loads 50 at a time and the next ones come
@@ -249,7 +251,10 @@ flowchart LR
   ([ADR-001](docs/decisions/ADR-001-recipes-from-the-web.md)). Sites whose
   robots.txt forbids automated search (Journal des Femmes, CuisineAZ) are not
   searched, but their links open fine.
-- **Spotify:** the page is a Web Playback SDK device. All commands go through
+- **Spotify:** the page is a Web Playback SDK device. The SDK never reconnects
+  by itself, so once a minute the page checks that it is still in Spotify's
+  device list; after two misses (or when the network comes back) it
+  reconnects, and the dashboard shows up again without a restart. All commands go through
   the Web API, so the same buttons drive the Pi or any other device
   ([ADR-002](docs/decisions/ADR-002-spotify-audio.md)). The device list is
   `GET /me/player/devices`; choosing one is `PUT /me/player` (transfer,
@@ -343,7 +348,7 @@ bash tests/run-tests.sh
 
 This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 50 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked) and 51 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling and layout. They run against a fake recipe site, the

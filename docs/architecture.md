@@ -51,6 +51,11 @@ alarm (900), keyboard (1000), toast (1100). Design: zen, in blocks (see
 
 - Spotify commands go through the Web API, not the SDK: the same buttons drive
   the Pi, the phone, or a Raspotify device (ADR-002 plan B works unchanged).
+- The Web Playback SDK never reconnects by itself: a watchdog checks once a
+  minute that the page's device id is still in `GET /me/player/devices` and,
+  after two misses or on the browser's `online` event, runs `disconnect()` then
+  `connect()` (before this, the dashboard vanished from Spotify until the kiosk
+  restarted).
 - The dashboard does not grab playback when it starts (V1 transferred
   playback on load, which paused the phone after every restart).
 - No tab bar and no bubble since the zen redesign: the player is a block on

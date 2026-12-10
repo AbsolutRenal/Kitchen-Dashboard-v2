@@ -5,6 +5,14 @@ risk; close it with the commit and the test that proves the fix.
 
 ## Open
 
+### SPOTIFY-002 The dashboard disappeared from the Spotify devices
+- Seen Dec 10 2026: after two days on, the dashboard was no longer in
+  Spotify's device list (token fine, services running); a kiosk restart
+  brought it back. The Web Playback SDK does not reconnect after it loses its
+  connection.
+- **Fixed Dec 10 2026:** the page checks once a minute that it is still listed
+  and reconnects after two misses or when the network comes back.
+
 ### RECIPES-001 Journal des Femmes cannot be searched
 - Its `robots.txt` forbids automated use of its search pages (`/search/`,
   `/recherche/`, `/s/`); its results also come from a private API. Not added

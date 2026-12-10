@@ -249,6 +249,43 @@ await test('music: the device list sends the sound to another Spotify device (Ma
   assert.match(await p.textContent('#dev-btn'), /Ce tableau de bord/);
 });
 
+await test('music: when Spotify drops the dashboard from its device list, the page reconnects by itself', async () => {
+  // Fake Spotify: logged in, fake Web Playback SDK, device list under the test's control.
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 480 }, hasTouch: true, locale: 'fr-FR' });
+  openContexts.push(ctx);
+  const p = await ctx.newPage();
+  await p.clock.install();
+  let listed = true;
+  await p.route('**/api/config', (r) => r.fulfill({ json: { spotify: true, demo: false } }));
+  await p.route('**/api/spotify/status', (r) => r.fulfill({ json: { logged_in: true, missing_scopes: [] } }));
+  await p.route('**/api/spotify/token', (r) => r.fulfill({ json: { access_token: 'fake', expires_at: 4e9 } }));
+  await p.route('https://sdk.scdn.co/**', (r) => r.fulfill({ contentType: 'text/javascript', body: `
+    window.sdk = { connects: 0, disconnects: 0 };
+    window.Spotify = { Player: class {
+      constructor() { this.l = {}; }
+      addListener(e, f) { this.l[e] = f; }
+      connect() { const n = ++window.sdk.connects; setTimeout(() => this.l.ready?.({ device_id: 'dev' + n }), 10); return Promise.resolve(true); }
+      disconnect() { window.sdk.disconnects++; }
+      activateElement() {}
+    } };
+    window.onSpotifyWebPlaybackSDKReady();` }));
+  await p.route('https://api.spotify.com/**', (r) => (r.request().url().includes('/me/player/devices')
+    ? r.fulfill({ json: { devices: listed ? [{ id: 'dev1', name: 'Kitchen Dashboard', type: 'Computer', is_active: false }] : [] } })
+    : r.fulfill({ status: 204 })));
+  await p.goto(APP);
+  await p.waitForFunction(() => window.sdk?.connects === 1);
+  const minute = async () => { await p.clock.runFor(60000); await p.waitForTimeout(100); };
+  for (let i = 0; i < 3; i++) await minute();
+  assert.deepEqual(await p.evaluate(() => window.sdk), { connects: 1, disconnects: 0 }, 'still listed: no reconnect');
+  listed = false;
+  await minute();
+  assert.equal(await p.evaluate(() => window.sdk.disconnects), 0, 'one miss may be a reconnect in progress');
+  await minute();
+  await p.clock.runFor(3000);
+  await p.waitForTimeout(100);
+  assert.deepEqual(await p.evaluate(() => window.sdk), { connects: 2, disconnects: 1 }, 'two misses: reconnected');
+});
+
 await test('music: chips in the order Playlists, Pour toi, Artistes, Albums, Titres', async () => {
   const p = await newPage();
   await go(p, 'music');
