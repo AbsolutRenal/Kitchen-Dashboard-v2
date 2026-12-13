@@ -188,7 +188,7 @@ no new shuffle (the shuffle button goes off, since the order is now fixed).
 **Full screen**: tap the cover (or ⤢) for « En écoute » in big: the cover,
 title, artist and album on a background in the cover's colours, with the
 controls and what comes next. It follows each new song, and opens by itself
-as a screen saver after 10 minutes without a touch while music plays (not in
+as a screen saver after 2 minutes without a touch while music plays (not in
 cooking mode). The ♥ at the top right likes or unlikes the song. A tap anywhere but on the
 controls, or a swipe down, closes it.
 

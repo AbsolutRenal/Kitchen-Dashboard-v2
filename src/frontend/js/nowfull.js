@@ -1,12 +1,12 @@
 // « En écoute » full screen: the cover, title, artist and album, big controls,
 // and what comes next. Opens from the cover on the Music screen, and by itself
-// as a screen saver after 10 minutes without a touch while music plays. The
+// as a screen saver after 2 minutes without a touch while music plays. The
 // background takes the colours of the cover; it fades at each new song.
 import { $, fmtTime } from './util.js';
 import * as player from './player.js';
 import * as nav from './nav.js';
 
-const IDLE_MS = 10 * 60_000;
+const IDLE_MS = 2 * 60_000;
 let lastTouch = Date.now();
 let artShown = null;
 let nextFor = null;
@@ -100,7 +100,7 @@ export function initNowFull() {
   });
   player.subscribe(render);
   player.onQueue(() => refreshNext(false));
-  // Screen saver: 10 minutes without a touch while music plays (not while cooking or ringing).
+  // Screen saver: 2 minutes without a touch while music plays (not while cooking or ringing).
   for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => { lastTouch = Date.now(); }, true);
   setInterval(() => {
     const s = player.getState();

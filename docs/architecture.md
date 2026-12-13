@@ -35,7 +35,7 @@ needs a server on the Internet.
 | `theme.js` | Light / dark theme: `body.dark` overrides the colour variables and the few fixed colours (end of `main.css`). Automatic: dark between sunset and sunrise from `/api/weather` `sun` (local "HH:MM", cached in `kd.sun`); a tap on the home switch stores `kd.theme` = `{mode, until: next sunrise/sunset}`. The shown theme (`kd.theme.now`) is applied by an inline script in `index.html` before the first paint |
 | `queue.js` | Queue sheet (now, the dashboard's list with drag ≡ / ✕, then Spotify's) |
 | `ctxmenu.js` | Long-press menu (500 ms) on music rows; eats the click that ends the press |
-| `nowfull.js` | « En écoute » full screen (cover colours on a canvas), screen saver after 10 min idle while playing |
+| `nowfull.js` | « En écoute » full screen (cover colours on a canvas), screen saver after 2 min idle while playing |
 | `clearable.js` | Round ✕ inside search fields, shown while they hold text |
 | `weather.js` | Home weather block |
 | `shopping.js` | Shopping list, « Aux courses » from a recipe, QR code |

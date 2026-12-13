@@ -359,15 +359,15 @@ await test('music: the cover opens « En écoute » full screen, which follows t
   assert.equal(await p.isVisible('#nowfull'), false);
 });
 
-await test('music: full screen opens by itself after 10 minutes without a touch while music plays', async () => {
+await test('music: full screen opens by itself after 2 minutes without a touch while music plays', async () => {
   const p = await newPage(APP + '?demo=1', { clock: true });
-  await p.clock.runFor(9 * 60_000);
-  assert.equal(await p.isVisible('#nowfull'), false, 'not before 10 min');
-  await p.clock.runFor(70_000);
+  await p.clock.runFor(100_000);
+  assert.equal(await p.isVisible('#nowfull'), false, 'not before 2 min');
+  await p.clock.runFor(30_000);
   await p.waitForSelector('#nowfull:not([hidden])');
   await p.tap('#nf-title');                             // a tap anywhere but the controls closes it
   await p.tap('[data-action=toggle]');                 // paused: no screen saver
-  await p.clock.runFor(11 * 60_000);
+  await p.clock.runFor(3 * 60_000);
   assert.equal(await p.isVisible('#nowfull'), false, 'not while paused');
 });
 
