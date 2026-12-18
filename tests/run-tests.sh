@@ -29,6 +29,7 @@ export PORT
 unset SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET KD_DEMO ANTHROPIC_API_KEY
 export KD_WEATHER_FAKE=1 KD_IDEAS_FAKE=1   # fixed weather and ideas: no network, no API key
 export KD_HUB_PORT=5056 KD_HUB_HOST=127.0.0.1 KD_REMOTE_TOKEN=test-token   # kitchen-hub (8765 is the fake site here)
+export KD_VOICE_FAKE="Il faut du lait et des œufs."   # what the fake transcription « hears » (no whisper in tests)
 
 "$PY" "$ROOT/src/backend/app.py" >/tmp/kd-test-app.log 2>&1 &
 APP_PID=$!

@@ -3,8 +3,10 @@
 import asyncio
 import base64
 import json
+import struct
 import sqlite3
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -77,6 +79,24 @@ class Helper:
 
     def http(self, path):
         return urllib.request.urlopen(f"http://127.0.0.1:{self.port}{path}", timeout=2)
+
+    async def post_voice(self, body: bytes, token=TOKEN):
+        """POST /api/voice like the remote: (status, JSON answer)."""
+        def go():
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}/api/voice", data=body, method="POST",
+                                         headers={"Content-Type": "audio/wav", **({"X-KR-Token": token} if token else {})})
+            try:
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    return r.status, json.loads(r.read())
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read())
+        return await asyncio.to_thread(go)
+
+
+def wav(seconds=0.5) -> bytes:
+    data = b"\x00\x00" * int(16000 * seconds)
+    return (b"RIFF" + struct.pack("<I", 36 + len(data)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16)
+            + b"data" + struct.pack("<I", len(data)) + data)
 
 
 @run
@@ -279,3 +299,39 @@ async def test_large_messages_and_health(h):
     assert st["music"]["artVersion"] > 0
     health = json.loads(await asyncio.to_thread(lambda: h.http("/health").read()))
     assert health == {"ok": True, "remotes": 0, "kiosks": 1}
+
+
+@run
+async def test_voice_adds_what_was_said_to_the_shopping_list_and_undo_removes_it(h):
+    heard = iter(["Il faut du lait, des œufs et deux baguettes.", "Euh... merci.", "du sel"])
+    h.hub.transcribe = lambda data: next(heard)
+    with sqlite3.connect(h.db) as c:
+        c.execute("INSERT INTO shopping (text, done) VALUES ('sel', 0)")   # already to buy
+    remote = await h.connect()
+    await h.next_of(remote, "state")
+    assert (await h.post_voice(wav(), token="nope"))[0] == 401
+    assert (await h.post_voice(b"not a wav"))[0] == 400
+    status, answer = await h.post_voice(wav())
+    assert status == 200 and answer["items"] == ["lait", "œufs", "2 baguettes"] and answer["undoToken"]
+    added = await h.next_of(remote, "shopping_added")
+    assert added["heard"].startswith("Il faut") and added["items"] == answer["items"]
+    st = await h.next_of(remote, "state", lambda s: s["shopping"]["count"] == 4)
+    status, answer2 = await h.post_voice(wav())
+    assert status == 422 and answer2["error"] == "not_understood"
+    status, answer3 = await h.post_voice(wav())
+    assert status == 200, "already on the list: nothing new, but understood"
+    await remote.send(json.dumps({"type": "shopping", "action": "undo", "undoToken": answer3["undoToken"]}))
+    st = await h.next_of(remote, "state")
+    assert st["shopping"]["count"] == 4, "undoing a duplicate removes nothing that was there before"
+    await remote.send(json.dumps({"type": "shopping", "action": "undo", "undoToken": answer["undoToken"]}))
+    st = await h.next_of(remote, "state", lambda s: s["shopping"]["count"] == 1)
+    with sqlite3.connect(h.db) as c:
+        assert [r[0] for r in c.execute("SELECT text FROM shopping")] == ["sel"]
+
+
+@run
+async def test_voice_without_whisper_says_so(h):
+    h.hub.transcribe = None
+    server.voice.WHISPER_DIR = h.db.parent / "no-whisper-here"
+    status, answer = await h.post_voice(wav())
+    assert status == 503 and answer["error"] == "no_transcriber"

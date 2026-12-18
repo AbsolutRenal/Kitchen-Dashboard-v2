@@ -1239,6 +1239,35 @@ await test('kitchen-hub: a volume drag on the remote sends one request at a time
   } finally { r.close(); }
 });
 
+await test('kitchen-hub: an item dictated to the Kitchen Remote shows on the Shopping screen, and its undo removes it', async () => {
+  const r = await remote();
+  const p = await hubPage();
+  try {
+    await go(p, 'shopping');
+    const port = new URL(HUB).port;
+    const samples = new Uint8Array(16000);   // 0.5 s of silence, 16 kHz mono 16 bit
+    const head = new DataView(new ArrayBuffer(44));
+    [..."RIFF"].forEach((c, i) => head.setUint8(i, c.charCodeAt(0)));
+    head.setUint32(4, 36 + samples.length, true);
+    [..."WAVEfmt "].forEach((c, i) => head.setUint8(8 + i, c.charCodeAt(0)));
+    head.setUint32(16, 16, true); head.setUint16(20, 1, true); head.setUint16(22, 1, true);
+    head.setUint32(24, 16000, true); head.setUint32(28, 32000, true); head.setUint16(32, 2, true); head.setUint16(34, 16, true);
+    [..."data"].forEach((c, i) => head.setUint8(36 + i, c.charCodeAt(0)));
+    head.setUint32(40, samples.length, true);
+    const res = await fetch(`http://127.0.0.1:${port}/api/voice`, {
+      method: 'POST', body: Buffer.concat([Buffer.from(head.buffer), Buffer.from(samples)]),
+      headers: { 'Content-Type': 'audio/wav', 'X-KR-Token': process.env.KD_REMOTE_TOKEN || 'test-token' },
+    });
+    assert.equal(res.status, 200);
+    const answer = await res.json();
+    assert.deepEqual(answer.items, ['lait', 'œufs']);
+    await r.until((m) => m.type === 'shopping_added', 4000, 'shopping_added');
+    await p.waitForFunction(() => /lait/.test(document.querySelector('#s-shopping')?.textContent || ''), null, { timeout: 4000 });
+    r.send({ type: 'shopping', action: 'undo', undoToken: answer.undoToken });
+    await p.waitForFunction(() => !/lait/.test(document.querySelector('#s-shopping')?.textContent || ''), null, { timeout: 4000 });
+  } finally { r.close(); }
+});
+
 await test('no JavaScript errors on any page used above', async () => {
   const p = await newPage();
   for (const where of ['music', 'carnet', 'timers']) { await go(p, where); await p.tap('#back'); }

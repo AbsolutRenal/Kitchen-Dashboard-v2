@@ -11,8 +11,11 @@ repository, protocol/README.md.
   with the next and previous tracks, and `art` for each of their covers) and
   executes the remote's commands, which the hub relays to it.
 - Shopping: the hub watches the count of items still to buy (Flask writes the list).
+  Voice: POST /api/voice (WAV, X-KR-Token) is transcribed (whisper.cpp, voice.py),
+  its items added to the same list, `shopping_added` broadcast; `shopping undo`
+  removes them again (the remote offers it for 5 s).
 - HTTP on the same port: GET /api/remote/art.rgb565?size=N[&v=artVersion] (a cover,
-  raw RGB565 LE; without v, the playing track's),
+  raw RGB565 LE; without v, the playing track's), POST /api/voice,
   GET /health.
 
 Runs in a thread of the Flask process (`start_in_thread`), with its own asyncio
@@ -30,7 +33,7 @@ import time
 from pathlib import Path
 from typing import Callable
 
-from . import wsmini
+from . import voice, wsmini
 
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,11}$")   # the remote keeps ids in 12 bytes
 LOOPBACK = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
@@ -79,6 +82,8 @@ class Kitchen:
         self.art_version = (int(time.time()) % 1_000_000) * 1000
         self.near: dict = {}      # "next" / "prev" -> {"track", "artist", "artKey"}
         self.shopping_count = 0
+        self.undo: dict[str, tuple[list[int], int]] = {}   # token -> (shopping ids added, expiry ms)
+        self.undo_ids = 0
 
     # ----- timers -----
     def timers(self) -> list[dict]:
@@ -197,6 +202,32 @@ class Kitchen:
         self.shopping_count = n
         return changed
 
+    def add_shopping(self, items: list[str]) -> str:
+        """Adds what is not on the list yet (to buy), as the dashboard does. Returns
+        an undo token for the rows really added."""
+        ids = []
+        with self.conn:
+            for text in items:
+                text = text.strip()[:200]
+                dup = self.conn.execute("SELECT 1 FROM shopping WHERE text = ? AND recipe IS NULL AND done = 0",
+                                        (text,)).fetchone()
+                if text and not dup:
+                    ids.append(self.conn.execute("INSERT INTO shopping (text) VALUES (?)", (text,)).lastrowid)
+        now = self.clock()
+        self.undo = {k: v for k, v in self.undo.items() if v[1] > now}
+        self.undo_ids += 1
+        token = f"u{self.undo_ids}"
+        self.undo[token] = (ids, now + 60_000)
+        self.refresh_shopping()
+        return token
+
+    def undo_shopping(self, token) -> None:
+        ids, _ = self.undo.pop(token, ([], 0)) if isinstance(token, str) else ([], 0)
+        with self.conn:
+            for i in ids:
+                self.conn.execute("DELETE FROM shopping WHERE id = ?", (i,))
+        self.refresh_shopping()
+
     # ----- music (from the kiosk) -----
     def set_music(self, msg: dict) -> None:
         m = {}
@@ -287,10 +318,11 @@ class Kitchen:
 
 
 class Hub:
-    def __init__(self, kitchen: Kitchen, token: str, log=print):
+    def __init__(self, kitchen: Kitchen, token: str, log=print, transcribe: voice.Transcriber | None = None):
         self.k = kitchen
         self.token = token
         self.log = log
+        self.transcribe = transcribe   # None: whisper.cpp if installed (looked up on each request)
         self.remotes: set = set()
         self.kiosks: set = set()
 
@@ -315,7 +347,7 @@ class Hub:
             peer = (writer.get_extra_info("peername") or ("?",))[0]
             await self.session(wsmini.WebSocket(reader, writer), peer)
         else:
-            await self.http(method, path, writer)
+            await self.http(method, path, writer, reader, headers)
 
     async def session(self, ws, peer: str):
         try:
@@ -363,6 +395,8 @@ class Hub:
                 self.k.set_music(msg)
             elif kind == "art" and kiosk:
                 self.k.set_art(msg)
+            elif kind == "shopping" and msg.get("action") == "undo":
+                self.k.undo_shopping(msg.get("undoToken"))
             else:
                 raise BadRequest(f"unknown message type {kind!r}")
         except (BadRequest, ValueError, TypeError) as e:   # json errors are ValueErrors
@@ -370,11 +404,51 @@ class Hub:
             return
         await self.broadcast(self.k.state())
 
-    async def http(self, method: str, path: str, writer):
+    async def voice(self, reader, headers) -> tuple[str, dict]:
+        """POST /api/voice: (HTTP status, JSON answer)."""
+        try:
+            length = int(headers.get("content-length", "0"))
+        except ValueError:
+            length = -1
+        if not 0 < length <= 2_000_000:
+            return "400 Bad Request", {"error": "a WAV body of at most 2 MB is expected"}
+        wav = await reader.readexactly(length)
+        if not self.token or headers.get("x-kr-token") != self.token:
+            return "401 Unauthorized", {"error": "unauthorized"}
+        if not voice.is_wav(wav):
+            return "400 Bad Request", {"error": "a WAV body is expected"}
+        transcribe = self.transcribe or voice.default_transcriber()
+        if transcribe is None:
+            return "503 Service Unavailable", {"error": "no_transcriber",
+                                               "message": "whisper.cpp is not installed on the Pi"}
+        started = time.monotonic()
+        try:
+            heard = await asyncio.to_thread(transcribe, wav)
+        except Exception as e:   # a crash or a timeout of whisper: the remote says it did not understand
+            self.log(f"hub: voice transcription failed: {e!r}")
+            return "502 Bad Gateway", {"error": "transcription_failed"}
+        items = voice.items_from(heard)
+        self.log(f"hub: voice {len(wav)} bytes, {time.monotonic() - started:.1f} s -> {heard!r} -> {items}")
+        if not items:
+            return "422 Unprocessable Entity", {"error": "not_understood", "heard": heard}
+        token = self.k.add_shopping(items)
+        answer = {"heard": heard, "items": items, "undoToken": token}
+        await self.broadcast({"type": "shopping_added", **answer})
+        await self.broadcast(self.k.state())
+        return "200 OK", answer
+
+    async def http(self, method: str, path: str, writer, reader=None, headers=None):
         route, _, query = path.partition("?")
         params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
         status, ctype, body = "404 Not Found", "application/json", b'{"error":"not_found"}'
-        if method == "GET" and route == "/health":
+        if method == "POST" and route == "/api/voice" and reader is not None:
+            try:
+                status, answer = await self.voice(reader, headers or {})
+            except (asyncio.IncompleteReadError, ConnectionError):
+                writer.close()
+                return
+            body = json.dumps(answer, ensure_ascii=False).encode()
+        elif method == "GET" and route == "/health":
             status, body = "200 OK", json.dumps({"ok": True, "remotes": len(self.remotes), "kiosks": len(self.kiosks)}).encode()
         elif method == "GET" and route == "/api/remote/art.rgb565":
             try:
@@ -409,11 +483,11 @@ class Hub:
                 await self.broadcast(self.k.state())
 
 
-async def serve(db_path: Path, host="0.0.0.0", port=8765, token="", log=print, clock=now_ms):
+async def serve(db_path: Path, host="0.0.0.0", port=8765, token="", log=print, clock=now_ms, transcribe=None):
     """Starts the hub. Returns (hub, server, ticker task)."""
     kitchen = Kitchen(db_path, clock)
     kitchen.refresh_shopping()
-    hub = Hub(kitchen, token, log)
+    hub = Hub(kitchen, token, log, transcribe)
     server = await asyncio.start_server(hub.handle, host, port)
     return hub, server, asyncio.create_task(hub.ticker())
 

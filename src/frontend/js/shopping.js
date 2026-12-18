@@ -3,6 +3,7 @@
 // the camera shows it, no network or app needed).
 import { $, el, toast } from './util.js';
 import * as nav from './nav.js';
+import * as hub from './hub.js';
 
 let items = [];
 
@@ -80,5 +81,9 @@ export function initShopping() {
   $('shop-q').addEventListener('keyboard-go', addTyped);
   $('shop-clear').addEventListener('click', async () => { items = await api('?done=1', { method: 'DELETE' }); render(); toast('Articles cochés retirés'); });
   nav.onChange((s) => { if (s === 'shopping') render(); });
+  // Items dictated to the Kitchen Remote (or undone there) land in the same list:
+  // follow the hub's count, and say what was added.
+  hub.on('shopping_added', (m) => { toast(`🎙 Ajouté : ${(m.items || []).join(', ')}`); loadShopping(); });
+  hub.on('state', (st) => { if (st.shopping && st.shopping.count !== toBuy().length) loadShopping(); });
   loadShopping();
 }

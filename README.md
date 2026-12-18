@@ -225,8 +225,10 @@ the dashboard is its server:
 - **timers:** the same list on both. A timer started on the remote shows on
   the dashboard, one started from a recipe shows on the remote; both ring at
   the end, and stopping or « +1 min » on either silences both;
-- **shopping list:** the remote shows how many items are left (voice adding
-  comes next).
+- **shopping list by voice:** hold the remote, say « il faut du lait et des
+  œufs », let go: the Pi transcribes it (whisper.cpp, on the Pi itself) and
+  adds « lait » and « œufs » to this list, which shows them at once; a swipe
+  on the remote within 5 s takes them off again.
 
 ## Coming next
 
@@ -315,7 +317,9 @@ flowchart LR
   RGB565 (`art`), so a swipe on the remote is instant; the remote downloads them from
   `GET /api/remote/art.rgb565` without decoding anything; the remote's
   commands go to the page, which plays. It reads the shopping count from the
-  same database.
+  same database, and takes the remote's dictations on `POST /api/voice`: the
+  WAV is transcribed by whisper.cpp on the Pi (`src/backend/hub/voice.py`),
+  the sentence split into items added to the list, with an undo token.
 - **Timers:** the page applies a command at once and sends it to the hub,
   whose list then replaces its own; it proposes the ids, so a recipe step
   knows its timer straight away. Without the hub (backend restarting) the page
@@ -386,10 +390,10 @@ are never overwritten.
 bash tests/run-tests.sh
 ```
 
-This runs 42 backend tests (pytest, on real saved pages from Marmiton, 750g,
+This runs 45 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
 with Claude and Open-Meteo mocked, and kitchen-hub with real WebSocket
-clients) and 57 behaviour tests in real Chromium at
+clients) and 58 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling, layout, and a fake Kitchen Remote (Node's WebSocket)
