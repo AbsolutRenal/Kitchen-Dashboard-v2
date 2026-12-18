@@ -1,30 +1,49 @@
 // The Kitchen Remote's music, seen from the kiosk: this page plays Spotify, so it
 // tells the hub what plays (title, position, volume, ♥, cover) and carries out
 // the remote's commands (play/pause, next, previous, volume, ♥) that the hub
-// relays here. The cover goes as 300×300 raw RGB565, what the remote's screen
-// draws without decoding anything.
+// relays here. Covers go as 300×300 raw RGB565, what the remote's screen draws
+// without decoding anything.
+//
+// The next and previous tracks go along, with their covers sent ahead: a swipe
+// on the remote then shows the new track at once, instead of waiting for
+// Spotify (seconds, when the sound plays on a TV) and for the cover.
 import * as hub from './hub.js';
 import * as player from './player.js';
 
 const ART = 300;
+const ARTS_SENT = 6;      // the hub keeps 8 covers; resend what it may have dropped
+const VOLUME_HOLD = 6000; // ms a Connect device may take to report a new volume
 let sent = null;          // last music_state sent
 let sentAt = 0;
-let artFor = null;        // cover url last sent
 let liked = false;
 let likedFor = null;
-let volume = null;        // last volume asked by the remote (Spotify's SDK does not report it)
+let volume = null;        // last volume asked by the remote
+let volumeAt = 0;
+let near = { next: null, prev: null };
+let nearFor = undefined;  // track the neighbours were asked for
+let artsSent = [];        // cover urls the hub has, oldest first
+let artChain = Promise.resolve();
+
+const side = (t) => t && { track: t.title || '', artist: t.artist || '', artKey: t.art || '' };
 
 function musicState(s) {
+  // A TV or a phone reports a new volume late: until it does (or gives up), say
+  // what the remote asked, or its volume ring would jump back.
+  const reported = s.device?.volume;
+  const held = volume != null && Date.now() - volumeAt < VOLUME_HOLD && reported !== volume;
   return {
     type: 'music_state',
     playing: !!(s.known && s.isPlaying),
     track: s.known ? s.title || '' : '',
     artist: s.known ? s.artist || '' : '',
+    artKey: s.known ? s.art || '' : '',
     positionMs: Math.round(s.position || 0),
     durationMs: Math.round(s.duration || 0),
-    volume: s.device?.volume ?? volume ?? 50,
+    volume: held ? volume : reported ?? volume ?? 50,
     liked,
     device: s.device?.name || '',
+    next: s.known ? side(near.next) : null,
+    prev: s.known ? side(near.prev) : null,
   };
 }
 
@@ -32,10 +51,11 @@ function musicState(s) {
 function publish(force = false) {
   if (!hub.connected()) return;
   const m = musicState(player.getState());
-  const keys = ['playing', 'track', 'artist', 'durationMs', 'volume', 'liked', 'device'];
+  const same = (k) => JSON.stringify(sent[k]) === JSON.stringify(m[k]);
+  const keys = ['playing', 'track', 'artist', 'artKey', 'durationMs', 'volume', 'liked', 'device', 'next', 'prev'];
   const expected = sent ? sent.positionMs + (sent.playing ? Date.now() - sentAt : 0) : 0;
   const jumped = !sent || Math.abs(m.positionMs - expected) > 3000;
-  if (!force && sent && !jumped && keys.every((k) => sent[k] === m[k])) return;
+  if (!force && sent && !jumped && keys.every(same)) return;
   hub.send(m);
   sent = m;
   sentAt = Date.now();
@@ -44,15 +64,27 @@ function publish(force = false) {
 async function refreshLiked(uri) {
   if (uri === likedFor) return;
   likedFor = uri;
-  liked = uri ? await player.isSaved(uri).catch(() => false) : false;
+  liked = false;   // never the previous track's ♥ while Spotify answers
+  const on = uri ? await player.isSaved(uri).catch(() => false) : false;
+  if (uri !== likedFor) return;
+  liked = on;
   publish();
 }
 
-/** Cover → square 300 px, RGB565 little endian, base64. */
-async function sendArt(url, force = false) {
-  if (!hub.connected() || (!force && url === artFor)) return;
-  artFor = url;
-  if (!url) return;
+async function refreshNear(uri, force = false) {
+  if (!force && uri === nearFor) return;
+  nearFor = uri;
+  const n = uri ? await player.neighbours() : { next: null, prev: null };
+  if (uri !== nearFor) return;   // the track changed meanwhile
+  near = n;
+  queueArt(near.next?.art);
+  queueArt(near.prev?.art);
+  publish();
+}
+
+/** Cover → square 300 px, RGB565 little endian, base64, sent once per url. */
+async function sendArt(url) {
+  if (!url || !hub.connected() || artsSent.includes(url)) return;
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.src = url;
@@ -63,8 +95,8 @@ async function sendArt(url, force = false) {
   if (url.startsWith('data:image/svg')) {
     g.drawImage(img, 0, 0, ART, ART);   // SVG (demo covers): no intrinsic size, its square viewBox scales
   } else {
-    const side = Math.min(img.naturalWidth, img.naturalHeight);   // centre crop
-    g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, ART, ART);
+    const sq = Math.min(img.naturalWidth, img.naturalHeight);   // centre crop
+    g.drawImage(img, (img.naturalWidth - sq) / 2, (img.naturalHeight - sq) / 2, sq, sq, 0, 0, ART, ART);
   }
   let px;
   try { px = g.getImageData(0, 0, ART, ART).data; } catch { return; }   // picture without CORS
@@ -76,7 +108,13 @@ async function sendArt(url, force = false) {
   }
   let bin = '';
   for (let i = 0; i < out.length; i += 0x8000) bin += String.fromCharCode(...out.subarray(i, i + 0x8000));
-  if (url === artFor) hub.send({ type: 'art', key: url, size: ART, rgb565: btoa(bin) });
+  hub.send({ type: 'art', key: url, size: ART, rgb565: btoa(bin) });
+  artsSent = [...artsSent.filter((u) => u !== url), url].slice(-ARTS_SENT);
+}
+
+/** One cover at a time, in the order asked (the playing one first). */
+function queueArt(url) {
+  if (url) artChain = artChain.then(() => sendArt(url)).catch(() => {});
 }
 
 async function command({ action, value }) {
@@ -84,11 +122,15 @@ async function command({ action, value }) {
   try {
     if (action === 'toggle') await player.toggle();
     else if (action === 'next') await player.next();
-    else if (action === 'prev') await player.prev();
-    else if (action === 'volume' && Number.isInteger(value)) { volume = value; await player.setVolume(value); }
-    else if (action === 'like' && s.trackUri) {
-      await player.setSaved(s.trackUri, !liked);
-      liked = !liked;
+    else if (action === 'prev') await player.prev({ track: true });
+    else if (action === 'volume' && Number.isInteger(value)) {
+      volume = value;
+      volumeAt = Date.now();
+      await player.setVolume(value);
+    } else if (action === 'like' && s.trackUri) {
+      const want = !liked;
+      await player.setSaved(s.trackUri, want);   // its listener (below) already sets liked
+      liked = want;
     }
   } catch { /* the next state tells the remote what really happened */ }
   publish(true);
@@ -96,16 +138,22 @@ async function command({ action, value }) {
 
 export function initRemoteLink() {
   player.subscribe((s) => {
+    const uri = s.known ? s.trackUri : null;
+    queueArt(s.known ? s.art : null);
+    refreshLiked(uri);
     publish();
-    refreshLiked(s.known ? s.trackUri : null);
-    sendArt(s.known ? s.art : null);
+    refreshNear(uri);
   });
   player.onSaved((uri, on) => { if (uri === likedFor) { liked = on; publish(); } });
+  player.onQueue(() => refreshNear(nearFor, true));   // our own list changes what « next » plays
   hub.on('music', command);
   hub.onConnect((up) => {
     if (!up) return;
+    artsSent = [];   // a restarted hub has no cover
     const s = player.getState();
+    queueArt(s.known ? s.art : null);
+    queueArt(near.next?.art);
+    queueArt(near.prev?.art);
     publish(true);
-    sendArt(s.known ? s.art : null, true);
   });
 }

@@ -167,7 +167,17 @@ export const next = async () => {
   if (upNext.length && !fed) { try { await feed(); } catch { /* skip anyway */ } }
   return backend.next();
 };
-export const prev = () => backend?.prev();
+/** opts.track: always the previous track (the Kitchen Remote's swipe shows its cover),
+ *  never « back to the start of this one ». */
+export const prev = (opts) => backend?.prev(opts);
+/** What a « next » / « previous » would play: { next, prev }, each { uri, title, artist,
+ *  art } or null. « Next » plays our own list first, like next() does. */
+export async function neighbours() {
+  const n = (await backend?.neighbours?.().catch(() => null)) || { next: null, prev: null };
+  const mine = upNext[0];
+  if (mine) n.next = { uri: mine.uri, title: mine.name, artist: mine.sub, art: mine.image };
+  return n;
+}
 export const setVolume = (pct) => backend?.setVolume(pct);
 export const setShuffle = (on) => backend?.setShuffle(on);
 /** Start playing. what: { contextUri } or { uris }, plus offsetUri (start at
@@ -304,7 +314,11 @@ function demoBackend() {
     next() { advance(); },
     queue(uri) { queued.push(byUri(uri)); (window.kdDemoQueued ||= []).push(uri); },
     upcoming: (n = 10) => [...queued, ...queue.slice(pos + 1), ...queue.slice(0, pos)].slice(0, n).map((i) => DEMO_TRACKS[i]),
-    prev() { livePosition() > 3000 ? load(pos, true) : load(pos - 1, true); },
+    prev(opts) { !opts?.track && livePosition() > 3000 ? load(pos, true) : load(pos - 1, true); },
+    async neighbours() {
+      const near = (i) => { const t = DEMO_TRACKS[i]; return t && { uri: t.uri, title: t.title, artist: t.artist, art: t.art }; };
+      return { next: near(queued.length ? queued[0] : queue[(pos + 1) % queue.length]), prev: near(queue[(pos - 1 + queue.length) % queue.length]) };
+    },
     setVolume(pct) { (window.kdDemoVolumes ||= []).push(pct); },   // read by the e2e tests
     setShuffle(on) { setState({ shuffle: on }); },
     // Straight to a song: inside the context at offset if it is there, else the given list.
@@ -382,6 +396,7 @@ const asPlaylist = (p) => p && {
 
 function spotifyBackend(onError) {
   let token = null, tokenExp = 0, deviceId = null, sdkPlayer = null;
+  let sdkWindow = null;   // this page's player: { uri, next, prev } from its track window
 
   async function getToken() {
     if (token && Date.now() / 1000 < tokenExp - 60) return token;
@@ -453,7 +468,14 @@ function spotifyBackend(onError) {
   async function poll() {
     try { fromApi(await web('/me/player')); } catch (e) { if (e.message === 'not_logged_in') onError(e); }
   }
-  const refreshSoon = () => setTimeout(poll, 400);
+  // After a command, read the state again a few times: a Connect device (a TV, a
+  // phone) often takes one or two seconds to apply it, and the next regular poll
+  // is 5 s away. That wait was the remote's (and the music screen's) lag.
+  let burst = [];
+  const refreshSoon = () => {
+    burst.forEach(clearTimeout);
+    burst = [300, 900, 1800, 3200].map((ms) => setTimeout(poll, ms));
+  };
 
   // The page becomes a Spotify Connect device. If Widevine is missing this
   // fails, but commands still drive any other active device.
@@ -468,6 +490,7 @@ function spotifyBackend(onError) {
     sdkPlayer.addListener('player_state_changed', (s) => {
       if (!s) return;
       const t = s.track_window.current_track;
+      sdkWindow = { uri: t.uri, next: s.track_window.next_tracks?.[0], prev: s.track_window.previous_tracks?.at(-1) };
       setState({
         known: true, isPlaying: !s.paused, title: t.name, artist: t.artists.map((a) => a.name).join(', '), album: t.album?.name || '',
         art: t.album.images[0]?.url || '', position: s.position, duration: s.duration, contextUri: s.context?.uri || null,
@@ -529,7 +552,24 @@ function spotifyBackend(onError) {
   return {
     toggle: () => cmd(() => web(state.isPlaying ? '/me/player/pause' : '/me/player/play', { method: 'PUT' })),
     next: () => cmd(() => web('/me/player/next', { method: 'POST' })),
-    prev: () => cmd(() => web('/me/player/previous', { method: 'POST' })),
+    prev: () => cmd(() => web('/me/player/previous', { method: 'POST' })),   // the Web API always goes to the previous track
+    // Next: Spotify's queue. Previous: this page's track window when it plays,
+    // else the listening history (a track skipped within 30 s is not in it).
+    async neighbours() {
+      const near = (t) => t?.uri && { uri: t.uri, title: t.name, artist: artistsOf(t), art: img(t.album?.images || t.images) };
+      const cur = state.trackUri;
+      if (sdkWindow?.uri === cur && state.device?.self !== false && (sdkWindow.next || sdkWindow.prev)) {
+        return { next: near(sdkWindow.next) || null, prev: near(sdkWindow.prev) || null };
+      }
+      const [q, h] = await Promise.all([
+        web('/me/player/queue').catch(() => null),
+        web('/me/player/recently-played?limit=3').catch(() => null),
+      ]);
+      return {
+        next: near((q?.queue || []).find((t) => t?.uri && t.uri !== cur)) || null,
+        prev: near((h?.items || []).map((x) => x.track).find((t) => t?.uri && t.uri !== cur)) || null,
+      };
+    },
     setVolume: (pct) => cmd(() => web('/me/player/volume?volume_percent=' + Math.round(pct), { method: 'PUT' })),
     setShuffle: (on) => cmd(async () => { await shuffleCall(on); setState({ shuffle: on }); }),
     // Since February 2026 saving goes through the generic /me/library (uris=…).

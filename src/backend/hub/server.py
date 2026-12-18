@@ -8,9 +8,11 @@ repository, protocol/README.md.
 - The hub owns the kitchen timers (SQLite table `timers`, same database as Flask)
   and sends the whole state on every change and every 15 s.
 - Music: the kiosk page plays Spotify. It publishes its state (`music_state`,
-  `art`) and executes the remote's commands, which the hub relays to it.
+  with the next and previous tracks, and `art` for each of their covers) and
+  executes the remote's commands, which the hub relays to it.
 - Shopping: the hub watches the count of items still to buy (Flask writes the list).
-- HTTP on the same port: GET /api/remote/art.rgb565?size=N (cover, raw RGB565 LE),
+- HTTP on the same port: GET /api/remote/art.rgb565?size=N[&v=artVersion] (a cover,
+  raw RGB565 LE; without v, the playing track's),
   GET /health.
 
 Runs in a thread of the Flask process (`start_in_thread`), with its own asyncio
@@ -45,7 +47,8 @@ CREATE TABLE IF NOT EXISTS timers (
 );
 """
 MUSIC_FIELDS = {"playing": bool, "track": str, "artist": str, "positionMs": int, "durationMs": int,
-                "volume": int, "liked": bool, "device": str}
+                "volume": int, "liked": bool, "device": str, "artKey": str}
+ARTS_KEPT = 8   # covers kept (playing track, neighbours, a few recent ones): 180 KB each
 
 
 def now_ms() -> int:
@@ -67,10 +70,10 @@ class Kitchen:
         self.next_id = 1
         self.music: dict | None = None
         self.music_at = 0
-        self.art: bytes | None = None
-        self.art_size = 0
-        self.art_version = 0
-        self.art_key = None
+        # covers by key (the kiosk's image url), oldest first: key -> (version, size, rgb565)
+        self.arts: dict[str, tuple[int, int, bytes]] = {}
+        self.art_version = 0      # version of the last cover received
+        self.near: dict = {}      # "next" / "prev" -> {"track", "artist", "artKey"}
         self.shopping_count = 0
 
     # ----- timers -----
@@ -201,7 +204,13 @@ class Kitchen:
         m.setdefault("track", "")
         m.setdefault("artist", "")
         m["volume"] = max(0, min(100, m.get("volume", 0)))
-        self.music, self.music_at = m, self.clock()
+        # the tracks a « next » / « previous » would play, so the remote shows them at once
+        near = {}
+        for side in ("next", "prev"):
+            t = msg.get(side)
+            if isinstance(t, dict) and isinstance(t.get("track"), str) and t["track"]:
+                near[side] = {k: t[k] for k in ("track", "artist", "artKey") if isinstance(t.get(k), str)}
+        self.music, self.music_at, self.near = m, self.clock(), near
 
     def set_art(self, msg: dict) -> None:
         size = msg.get("size")
@@ -210,16 +219,37 @@ class Kitchen:
         data = base64.b64decode(msg.get("rgb565") or "", validate=True)
         if len(data) != size * size * 2:
             raise BadRequest("art: size x size x 2 bytes expected")
-        self.art, self.art_size, self.art_key = data, size, msg.get("key")
+        key = msg.get("key") if isinstance(msg.get("key"), str) else ""
+        old = self.arts.pop(key, None)
+        if old and old[1] == size and old[2] == data:
+            self.arts[key] = old   # the same cover again (the kiosk reconnected): same version, no new download
+            return
         self.art_version += 1
+        self.arts[key] = (self.art_version, size, data)
+        while len(self.arts) > ARTS_KEPT:
+            self.arts.pop(next(iter(self.arts)))
 
-    def art_rgb565(self, size: int) -> bytes | None:
-        if self.art is None:
+    def art_of(self, key: str | None) -> int:
+        """Version of the cover with this key (0: not received)."""
+        a = self.arts.get(key) if key is not None else None
+        return a[0] if a else 0
+
+    def current_art(self) -> int:
+        key = (self.music or {}).get("artKey")
+        if key is not None:
+            return self.art_of(key)
+        return self.art_version if self.arts else 0   # a kiosk that names no key: its last cover
+
+    def art_rgb565(self, size: int, version: int = 0) -> bytes | None:
+        """The cover with this version, or the playing track's (version 0), at size x size."""
+        version = version or self.current_art()
+        found = next((a for a in self.arts.values() if a[0] == version), None)
+        if found is None:
             return None
-        if size == self.art_size:
-            return self.art
+        _, n, src = found
+        if size == n:
+            return src
         # nearest neighbour: good enough for a 1.75" screen, no imaging library needed
-        src, n = self.art, self.art_size
         cols = [x * n // size * 2 for x in range(size)]
         rows = []
         for y in range(size):
@@ -234,8 +264,11 @@ class Kitchen:
             pos += self.clock() - self.music_at
         if m.get("durationMs"):
             pos = min(pos, m["durationMs"])
-        m.update(positionMs=pos, durationMs=m.get("durationMs", 0), artVersion=self.art_version,
+        m.update(positionMs=pos, durationMs=m.get("durationMs", 0), artVersion=self.current_art(),
                  liked=m.get("liked", False), device=m.get("device", ""))
+        m.pop("artKey", None)
+        for side, t in self.near.items():
+            m[side] = {"track": t["track"], "artist": t.get("artist", ""), "artVersion": self.art_of(t.get("artKey"))}
         return m
 
     # ----- snapshot -----
@@ -340,9 +373,10 @@ class Hub:
         elif method == "GET" and route == "/api/remote/art.rgb565":
             try:
                 size = max(16, min(466, int(params.get("size", "300"))))
+                version = int(params.get("v", "0"))
             except ValueError:
-                size = 300
-            art = self.k.art_rgb565(size)
+                size, version = 300, 0
+            art = self.k.art_rgb565(size, version)
             if art is not None:
                 status, ctype, body = "200 OK", "application/octet-stream", art
         writer.write(f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"

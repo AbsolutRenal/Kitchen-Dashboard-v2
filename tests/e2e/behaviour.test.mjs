@@ -1159,6 +1159,33 @@ await test('kitchen-hub: the Kitchen Remote drives the dashboard\'s player and g
   } finally { r.close(); }
 });
 
+await test('kitchen-hub: the remote knows the next and previous tracks with their covers ahead, and like / unlike both stick', async () => {
+  const r = await remote();
+  const p = await hubPage();
+  try {
+    const port = new URL(HUB).port;
+    const st = await r.until((m) => m.type === 'state' && m.music.track && m.music.next?.artVersion > 0 && m.music.prev?.artVersion > 0, 8000, 'neighbours with covers');
+    const res = await fetch(`http://127.0.0.1:${port}/api/remote/art.rgb565?size=300&v=${st.music.next.artVersion}`);
+    assert.equal((await res.arrayBuffer()).byteLength, 300 * 300 * 2, `the next cover is there before the swipe (HTTP ${res.status}, music ${JSON.stringify(st.music)})`);
+    r.send({ type: 'music', action: 'next' });
+    const after = await r.until((m) => m.type === 'state' && m.music.track !== st.music.track, 6000, 'next track');
+    assert.equal(after.music.track, st.music.next.track, 'what the remote showed is what plays');
+    assert.equal(after.music.artVersion, st.music.next.artVersion, 'same cover, no new download');
+    r.send({ type: 'music', action: 'prev' });
+    const back = await r.until((m) => m.type === 'state' && m.music.track !== after.music.track, 6000, 'previous track');
+    assert.equal(back.music.track, st.music.track, 'previous track, not back to the start');
+    const settle = async () => { await new Promise((ok) => setTimeout(ok, 800)); try { await r.until(() => false, 200); } catch { /* all read */ } };
+    await settle();
+    const was = r.last.music.liked;
+    r.send({ type: 'music', action: 'like' });
+    await r.until((m) => m.type === 'state' && m.music.liked === !was, 4000, 'like');
+    r.send({ type: 'music', action: 'like' });
+    await r.until((m) => m.type === 'state' && m.music.liked === was, 4000, 'unlike');
+    await settle();
+    assert.equal(r.last.music.liked, was, 'the second tap undid the first (no flip back)');
+  } finally { r.close(); }
+});
+
 await test('no JavaScript errors on any page used above', async () => {
   const p = await newPage();
   for (const where of ['music', 'carnet', 'timers']) { await go(p, where); await p.tap('#back'); }

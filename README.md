@@ -310,8 +310,9 @@ flowchart LR
   every change and every 15 s, `timer_done`). The remote proves itself with
   `KD_REMOTE_TOKEN`; the kiosk page connects as « kiosk », accepted from the
   Pi itself only. The hub **owns the timers** (SQLite table `timers`). For the
-  music it is a relay: the page tells it what plays (`music_state`) and sends
-  the cover as 300×300 raw RGB565 (`art`), which the remote downloads from
+  music it is a relay: the page tells it what plays (`music_state`, with the
+  next and previous tracks) and sends their covers ahead as 300×300 raw
+  RGB565 (`art`), so a swipe on the remote is instant; the remote downloads them from
   `GET /api/remote/art.rgb565` without decoding anything; the remote's
   commands go to the page, which plays. It reads the shopping count from the
   same database.
@@ -333,7 +334,7 @@ flowchart LR
 | `cook.js` | Cooking mode: steps, step timer, ingredients of the step, Wake Lock |
 | `timers.js` | Several timers, ringing, the alarm card; a client of kitchen-hub |
 | `hub.js` | Link to kitchen-hub: hello as the kiosk, reconnection, the hub's clock |
-| `remote-link.js` | The Kitchen Remote's music: what plays and the cover (RGB565) to the hub, the remote's commands to the player |
+| `remote-link.js` | The Kitchen Remote's music: what plays, the next and previous tracks, and their covers (RGB565, sent ahead so a swipe on the remote is instant) to the hub; the remote's commands to the player |
 | `player.js` | Music state; Spotify back end or demo back end |
 | `music.js` | Music screen, shared controls, library, search, ♥, live volume, device list |
 | `theme.js` | Light / dark: automatic from sunset to sunrise (`sun` of `/api/weather`), the home switch overrides it until the next change (`body.dark`) |
@@ -388,7 +389,7 @@ bash tests/run-tests.sh
 This runs 42 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
 with Claude and Open-Meteo mocked, and kitchen-hub with real WebSocket
-clients) and 54 behaviour tests in real Chromium at
+clients) and 55 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling, layout, and a fake Kitchen Remote (Node's WebSocket)

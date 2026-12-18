@@ -63,12 +63,12 @@ class Helper:
         self.sockets.append(ws)
         return ws
 
-    async def next_of(self, ws, kind, timeout=2.0):
+    async def next_of(self, ws, kind, where=None, timeout=2.0):
         while True:
             text = await asyncio.wait_for(ws.recv(), timeout)
             assert text is not None, f"closed while waiting for {kind}"
             msg = json.loads(text)
-            if msg["type"] == kind:
+            if msg["type"] == kind and (where is None or where(msg)):
                 return msg
 
     async def send(self, ws, **msg):
@@ -220,6 +220,39 @@ async def test_music_commands_go_to_the_kiosk_which_answers_with_its_state_and_c
     assert len(body) == 32 * 32 * 2 and body[:4] == pixels[:2] * 2, "nearest neighbour"
     await kiosk.send(json.dumps({"type": "art", "size": 8, "rgb565": "AAAA"}))
     assert (await h.next_of(kiosk, "error"))["code"] == "bad_request"
+
+
+@run
+async def test_the_next_and_previous_tracks_and_their_covers_reach_the_remote_ahead_of_a_swipe(h):
+    remote = await h.connect()
+    await h.next_of(remote, "state")
+    kiosk = await h.connect(device="kiosk", token=None)
+    await h.next_of(kiosk, "state")
+
+    def art(key, byte):
+        return json.dumps({"type": "art", "key": key, "size": 16, "rgb565": base64.b64encode(bytes([byte]) * 512).decode()})
+
+    for key, byte in (("u:now", 1), ("u:next", 2), ("u:prev", 3)):
+        await kiosk.send(art(key, byte))
+    await kiosk.send(json.dumps({"type": "music_state", "playing": True, "track": "Now", "artist": "A", "artKey": "u:now",
+                                 "next": {"track": "Next", "artist": "B", "artKey": "u:next"},
+                                 "prev": {"track": "Before", "artist": "C", "artKey": "u:prev"}}))
+    m = (await h.next_of(remote, "state", lambda s: s["music"]["track"] == "Now"))["music"]
+    assert m["next"]["track"] == "Next" and m["prev"]["artist"] == "C"
+    assert len({m["artVersion"], m["next"]["artVersion"], m["prev"]["artVersion"]}) == 3, "one version per cover"
+    for version, byte in ((m["next"]["artVersion"], 2), (m["prev"]["artVersion"], 3), (0, 1)):
+        body = await asyncio.to_thread(lambda: h.http(f"/api/remote/art.rgb565?size=16&v={version}").read())
+        assert body == bytes([byte]) * 512
+    # the swipe happened: the cover the remote fetched ahead keeps its version
+    await kiosk.send(json.dumps({"type": "music_state", "playing": True, "track": "Next", "artKey": "u:next",
+                                 "prev": {"track": "Now", "artKey": "u:now"}}))
+    m2 = (await h.next_of(remote, "state", lambda s: s["music"]["track"] == "Next"))["music"]
+    assert m2["artVersion"] == m["next"]["artVersion"] and m2["prev"]["artVersion"] == m["artVersion"]
+    assert "next" not in m2 and "artKey" not in m2
+    await kiosk.send(art("u:next", 2))   # sent again (the kiosk reconnected): nothing to download again
+    await kiosk.send(json.dumps({"type": "music_state", "playing": False, "track": "Next", "artKey": "u:next"}))
+    m3 = (await h.next_of(remote, "state", lambda s: not s["music"]["playing"]))["music"]
+    assert m3["artVersion"] == m2["artVersion"]
 
 
 @run
