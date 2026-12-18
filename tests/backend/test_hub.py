@@ -213,7 +213,7 @@ async def test_music_commands_go_to_the_kiosk_which_answers_with_its_state_and_c
     await kiosk.send(json.dumps({"type": "art", "key": "spotify:track:1", "size": 16,
                                  "rgb565": base64.b64encode(pixels).decode()}))
     st = await h.next_of(remote, "state")
-    assert st["music"]["artVersion"] == 1
+    assert st["music"]["artVersion"] > 1000, "versions start from the clock: never reused after a restart"
     body = await asyncio.to_thread(lambda: h.http("/api/remote/art.rgb565?size=16").read())
     assert body == pixels
     body = await asyncio.to_thread(lambda: h.http("/api/remote/art.rgb565?size=32").read())
@@ -271,6 +271,6 @@ async def test_large_messages_and_health(h):
     size = 300                                       # a real cover: 180 KB raw, 240 KB in base64
     await kiosk.send(json.dumps({"type": "art", "size": size, "rgb565": base64.b64encode(b"\x12\x34" * size * size).decode()}))
     st = await h.next_of(kiosk, "state")
-    assert st["music"]["artVersion"] == 1
+    assert st["music"]["artVersion"] > 0
     health = json.loads(await asyncio.to_thread(lambda: h.http("/health").read()))
     assert health == {"ok": True, "remotes": 0, "kiosks": 1}

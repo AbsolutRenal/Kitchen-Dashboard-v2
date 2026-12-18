@@ -1171,6 +1171,9 @@ await test('kitchen-hub: the remote knows the next and previous tracks with thei
     const after = await r.until((m) => m.type === 'state' && m.music.track !== st.music.track, 6000, 'next track');
     assert.equal(after.music.track, st.music.next.track, 'what the remote showed is what plays');
     assert.equal(after.music.artVersion, st.music.next.artVersion, 'same cover, no new download');
+    // the very first state of the new track never carries the old neighbours (a wrong cover on the remote)
+    assert.ok(!after.music.prev || after.music.prev.track === st.music.track, `prev is the old track: ${JSON.stringify(after.music.prev)}`);
+    assert.ok(!after.music.next || after.music.next.track !== after.music.track, 'next is not the playing track');
     r.send({ type: 'music', action: 'prev' });
     const back = await r.until((m) => m.type === 'state' && m.music.track !== after.music.track, 6000, 'previous track');
     assert.equal(back.music.track, st.music.track, 'previous track, not back to the start');

@@ -72,7 +72,10 @@ class Kitchen:
         self.music_at = 0
         # covers by key (the kiosk's image url), oldest first: key -> (version, size, rgb565)
         self.arts: dict[str, tuple[int, int, bytes]] = {}
-        self.art_version = 0      # version of the last cover received
+        # Version of the last cover received. It starts from the clock, so that after a
+        # restart of the hub a remote that stayed on never mistakes a new cover for
+        # one it has kept under the same number.
+        self.art_version = (int(time.time()) % 1_000_000) * 1000
         self.near: dict = {}      # "next" / "prev" -> {"track", "artist", "artKey"}
         self.shopping_count = 0
 

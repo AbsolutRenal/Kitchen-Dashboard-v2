@@ -75,7 +75,17 @@ async function refreshLiked(uri) {
 
 async function refreshNear(uri, force = false) {
   if (!force && uri === nearFor) return;
+  const before = nearFor;
   nearFor = uri;
+  // Until Spotify answers, never the old neighbours: after a « next » the old
+  // track is the new previous one, after a « previous » the new next one; the
+  // other side is unknown. Stale neighbours made the remote show a wrong cover.
+  if (!force) {
+    const was = sent && before ? { title: sent.track, artist: sent.artist, art: sent.artKey, uri: before } : null;
+    if (uri && near.next?.uri === uri) near = { next: null, prev: was };
+    else if (uri && near.prev?.uri === uri) near = { next: was, prev: null };
+    else near = { next: null, prev: null };
+  }
   const n = uri ? await player.neighbours() : { next: null, prev: null };
   if (uri !== nearFor) return;   // the track changed meanwhile
   near = n;
@@ -160,8 +170,8 @@ export function initRemoteLink() {
     const uri = s.known ? s.trackUri : null;
     queueArt(s.known ? s.art : null);
     refreshLiked(uri);
+    refreshNear(uri);   // its synchronous part settles the neighbours first
     publish();
-    refreshNear(uri);
   });
   player.onSaved((uri, on) => { if (uri === likedFor) { liked = on; publish(); } });
   player.onQueue(() => refreshNear(nearFor, true));   // our own list changes what « next » plays
