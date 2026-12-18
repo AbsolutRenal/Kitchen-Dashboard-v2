@@ -240,7 +240,10 @@ class Kitchen:
 
     # ----- snapshot -----
     def state(self) -> dict:
-        return {"type": "state", "v": 1, "now": self.clock(), "music": self.music_state(),
+        now = self.clock()
+        return {"type": "state", "v": 1, "now": now,
+                "utcOffsetMin": time.localtime(now / 1000).tm_gmtoff // 60,   # the remote has no time zone
+                "music": self.music_state(),
                 "timers": self.timers(), "shopping": {"count": self.shopping_count}}
 
 

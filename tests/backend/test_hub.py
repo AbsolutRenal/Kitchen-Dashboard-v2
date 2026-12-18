@@ -88,6 +88,7 @@ async def test_remote_needs_the_token_and_gets_a_full_state(h):
     ws = await h.connect()
     st = await h.next_of(ws, "state")
     assert st["v"] == 1 and st["now"] == h.clock.t
+    assert st["utcOffsetMin"] == __import__("time").localtime(h.clock.t / 1000).tm_gmtoff // 60
     assert st["timers"] == [] and st["shopping"] == {"count": 0}
     assert st["music"]["playing"] is False and st["music"]["artVersion"] == 0
 
