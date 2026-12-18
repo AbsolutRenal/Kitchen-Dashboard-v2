@@ -1164,21 +1164,23 @@ await test('kitchen-hub: the remote knows the next and previous tracks with thei
   const p = await hubPage();
   try {
     const port = new URL(HUB).port;
-    const st = await r.until((m) => m.type === 'state' && m.music.track && m.music.next?.artVersion > 0 && m.music.prev?.artVersion > 0, 8000, 'neighbours with covers');
-    const res = await fetch(`http://127.0.0.1:${port}/api/remote/art.rgb565?size=300&v=${st.music.next.artVersion}`);
-    assert.equal((await res.arrayBuffer()).byteLength, 300 * 300 * 2, `the next cover is there before the swipe (HTTP ${res.status}, music ${JSON.stringify(st.music)})`);
+    const st = await r.until((m) => m.type === 'state' && m.music.track && m.music.next?.length === 3 && m.music.next.every((t) => t.artVersion > 0) && m.music.prev?.[0]?.artVersion > 0, 8000, '3 tracks ahead with their covers');
+    const next1 = st.music.next[0];
+    const res = await fetch(`http://127.0.0.1:${port}/api/remote/art.rgb565?size=300&v=${st.music.next[2].artVersion}`);
+    assert.equal((await res.arrayBuffer()).byteLength, 300 * 300 * 2, `the third cover ahead is there before any swipe (HTTP ${res.status}, music ${JSON.stringify(st.music)})`);
     r.send({ type: 'music', action: 'next' });
     const after = await r.until((m) => m.type === 'state' && m.music.track !== st.music.track, 6000, 'next track');
-    assert.equal(after.music.track, st.music.next.track, 'what the remote showed is what plays');
-    assert.equal(after.music.artVersion, st.music.next.artVersion, 'same cover, no new download');
+    assert.equal(after.music.track, next1.track, 'what the remote showed is what plays');
+    assert.equal(after.music.artVersion, next1.artVersion, 'same cover, no new download');
     // the very first state of the new track never carries the old neighbours (a wrong cover on the remote)
-    assert.ok(!after.music.prev || after.music.prev.track === st.music.track, `prev is the old track: ${JSON.stringify(after.music.prev)}`);
-    assert.ok(!after.music.next || after.music.next.track !== after.music.track, 'next is not the playing track');
+    assert.ok(!after.music.prev.length || after.music.prev[0].track === st.music.track, `prev is the old track: ${JSON.stringify(after.music.prev)}`);
+    assert.ok(after.music.next.every((t) => t.track !== after.music.track), 'next is not the playing track');
+    if (after.music.next.length) assert.equal(after.music.next[0].track, st.music.next[1].track, 'the rest of the list moved up');
     r.send({ type: 'music', action: 'prev' });
     const back = await r.until((m) => m.type === 'state' && m.music.track !== after.music.track, 6000, 'previous track');
     assert.equal(back.music.track, st.music.track, 'previous track, not back to the start');
-    const settled = await r.until((m) => m.type === 'state' && m.music.track === st.music.track && m.music.next, 4000, 'neighbours after going back');
-    assert.equal(settled.music.next.track, after.music.track, 'after going back, « next » is the track just left');
+    const settled = await r.until((m) => m.type === 'state' && m.music.track === st.music.track && m.music.next.length, 4000, 'neighbours after going back');
+    assert.equal(settled.music.next[0].track, after.music.track, 'after going back, « next » is the track just left');
     const settle = async () => { await new Promise((ok) => setTimeout(ok, 800)); try { await r.until(() => false, 200); } catch { /* all read */ } };
     await settle();
     const was = r.last.music.liked;

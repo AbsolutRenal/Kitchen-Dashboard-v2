@@ -170,13 +170,14 @@ export const next = async () => {
 /** opts.track: always the previous track (the Kitchen Remote's swipe shows its cover),
  *  never « back to the start of this one ». */
 export const prev = (opts) => backend?.prev(opts);
-/** What a « next » / « previous » would play: { next, prev }, each { uri, title, artist,
- *  art } or null. « Next » plays our own list first, like next() does. */
+/** What successive « next » / « previous » would play: { next: [...], prev: [...] },
+ *  up to NEAR each, nearest first, items { uri, title, artist, art }. « Next » plays
+ *  our own list first, like next() does. */
+export const NEAR = 3;
 export async function neighbours() {
-  const n = (await backend?.neighbours?.().catch(() => null)) || { next: null, prev: null };
-  const mine = upNext[0];
-  if (mine) n.next = { uri: mine.uri, title: mine.name, artist: mine.sub, art: mine.image };
-  return n;
+  const n = (await backend?.neighbours?.().catch(() => null)) || { next: [], prev: [] };
+  const mine = upNext.map((t) => ({ uri: t.uri, title: t.name, artist: t.sub, art: t.image }));
+  return { next: [...mine, ...n.next].slice(0, NEAR), prev: n.prev.slice(0, NEAR) };
 }
 export const setVolume = (pct) => backend?.setVolume(pct);
 export const setShuffle = (on) => backend?.setShuffle(on);
@@ -317,7 +318,9 @@ function demoBackend() {
     prev(opts) { !opts?.track && livePosition() > 3000 ? load(pos, true) : load(pos - 1, true); },
     async neighbours() {
       const near = (i) => { const t = DEMO_TRACKS[i]; return t && { uri: t.uri, title: t.title, artist: t.artist, art: t.art }; };
-      return { next: near(queued.length ? queued[0] : queue[(pos + 1) % queue.length]), prev: near(queue[(pos - 1 + queue.length) % queue.length]) };
+      const at = (k) => queue[((pos + k) % queue.length + queue.length) % queue.length];
+      const ahead = [...queued, at(1), at(2), at(3)].slice(0, 3);
+      return { next: ahead.map(near), prev: [at(-1), at(-2), at(-3)].map(near) };
     },
     // read by the e2e tests; takes a moment, like a PUT to a Connect device
     setVolume(pct) { (window.kdDemoVolumes ||= []).push(pct); return new Promise((ok) => setTimeout(ok, 150)); },
@@ -491,7 +494,7 @@ function spotifyBackend(onError) {
     sdkPlayer.addListener('player_state_changed', (s) => {
       if (!s) return;
       const t = s.track_window.current_track;
-      sdkWindow = { uri: t.uri, next: s.track_window.next_tracks?.[0], prev: s.track_window.previous_tracks?.at(-1) };
+      sdkWindow = { uri: t.uri, next: s.track_window.next_tracks || [], prev: (s.track_window.previous_tracks || []).slice().reverse() };
       setState({
         known: true, isPlaying: !s.paused, title: t.name, artist: t.artists.map((a) => a.name).join(', '), album: t.album?.name || '',
         art: t.album.images[0]?.url || '', position: s.position, duration: s.duration, contextUri: s.context?.uri || null,
@@ -559,16 +562,17 @@ function spotifyBackend(onError) {
     async neighbours() {
       const near = (t) => t?.uri && { uri: t.uri, title: t.name, artist: artistsOf(t), art: img(t.album?.images || t.images) };
       const cur = state.trackUri;
-      if (sdkWindow?.uri === cur && state.device?.self !== false && (sdkWindow.next || sdkWindow.prev)) {
-        return { next: near(sdkWindow.next) || null, prev: near(sdkWindow.prev) || null };
-      }
+      const list = (ts) => ts.filter((t) => t?.uri && t.uri !== cur).slice(0, NEAR).map(near);
+      // this page's player knows 2 each side; ask Spotify for the third
+      const local = sdkWindow?.uri === cur && state.device?.self !== false;
       const [q, h] = await Promise.all([
         web('/me/player/queue').catch(() => null),
-        web('/me/player/recently-played?limit=3').catch(() => null),
+        web('/me/player/recently-played?limit=6').catch(() => null),
       ]);
+      const queued = list(q?.queue || []);
       return {
-        next: near((q?.queue || []).find((t) => t?.uri && t.uri !== cur)) || null,
-        prev: near((h?.items || []).map((x) => x.track).find((t) => t?.uri && t.uri !== cur)) || null,
+        next: local && sdkWindow.next.length >= queued.length ? list(sdkWindow.next) : queued,
+        prev: local && sdkWindow.prev.length ? list(sdkWindow.prev) : list((h?.items || []).map((x) => x.track)),
       };
     },
     setVolume: (pct) => cmd(() => web('/me/player/volume?volume_percent=' + Math.round(pct), { method: 'PUT' })),

@@ -11,7 +11,7 @@ import * as hub from './hub.js';
 import * as player from './player.js';
 
 const ART = 300;
-const ARTS_SENT = 6;      // the hub keeps 8 covers; resend what it may have dropped
+const ARTS_SENT = 10;     // the hub keeps 12 covers; resend what it may have dropped
 const VOLUME_HOLD = 6000; // ms a Connect device may take to report a new volume
 let sent = null;          // last music_state sent
 let sentAt = 0;
@@ -21,7 +21,7 @@ let volume = null;        // last volume asked by the remote
 let volumeAt = 0;
 let volumeWanted = null;  // asked while a request was in flight: sent when it returns
 let volumeBusy = false;
-let near = { next: null, prev: null };
+let near = { next: [], prev: [] };   // up to player.NEAR each side, nearest first
 let nearFor = undefined;  // track the neighbours were asked for
 let artsSent = [];        // cover urls the hub has, oldest first
 let artChain = Promise.resolve();
@@ -44,8 +44,8 @@ function musicState(s) {
     volume: held ? volume : reported ?? volume ?? 50,
     liked,
     device: s.device?.name || '',
-    next: s.known ? side(near.next) : null,
-    prev: s.known ? side(near.prev) : null,
+    next: s.known ? near.next.map(side) : [],
+    prev: s.known ? near.prev.map(side) : [],
   };
 }
 
@@ -79,24 +79,33 @@ async function refreshLiked(uri) {
 // before. A wrong « previous » showed the remote a cover that then changed.
 let played = [];
 
+const behind = () => played.slice(-player.NEAR).reverse();   // nearest first
+
 async function refreshNear(uri, force = false) {
   if (!force && uri === nearFor) return;
   const before = nearFor;
   nearFor = uri;
-  let wentBack = false;
   if (!force) {
     const was = sent && before ? { title: sent.track, artist: sent.artist, art: sent.artKey, uri: before } : null;
-    if (uri && played.at(-1)?.uri === uri) { played.pop(); wentBack = true; }
-    else if (was && uri) played = [...played, was].slice(-30);
-    // Until Spotify answers, never the old neighbours: the previous one is known,
-    // the next one is the track just left after going back, else unknown.
-    near = { next: wentBack ? was : null, prev: played.at(-1) || null };
+    let next = [];
+    if (uri && played.at(-1)?.uri === uri) {           // went back: the track left is next
+      played.pop();
+      next = [was, ...near.next].filter(Boolean);
+    } else {
+      if (was && uri) played = [...played, was].slice(-30);
+      if (near.next[0]?.uri === uri) next = near.next.slice(1);   // went forward: the rest is still ahead
+    }
+    // Until Spotify answers, only what is sure; never the old neighbours.
+    near = { next: next.slice(0, player.NEAR), prev: behind() };
   }
-  const n = uri ? await player.neighbours() : { next: null, prev: null };
+  const n = uri ? await player.neighbours() : { next: [], prev: [] };
   if (uri !== nearFor) return;   // the track changed meanwhile
-  near = { next: n.next || near.next, prev: played.at(-1) || n.prev };
-  queueArt(near.next?.art);
-  queueArt(near.prev?.art);
+  const prev = behind();
+  near = {
+    next: n.next.length ? n.next : near.next,
+    prev: [...prev, ...n.prev.filter((t) => !prev.some((p) => p.uri === t.uri))].slice(0, player.NEAR),
+  };
+  [...near.next, ...near.prev].forEach((t) => queueArt(t.art));
   publish();
 }
 
@@ -187,8 +196,7 @@ export function initRemoteLink() {
     artsSent = [];   // a restarted hub has no cover
     const s = player.getState();
     queueArt(s.known ? s.art : null);
-    queueArt(near.next?.art);
-    queueArt(near.prev?.art);
+    [...near.next, ...near.prev].forEach((t) => queueArt(t.art));
     publish(true);
   });
 }

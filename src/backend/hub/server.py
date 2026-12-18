@@ -48,7 +48,8 @@ CREATE TABLE IF NOT EXISTS timers (
 """
 MUSIC_FIELDS = {"playing": bool, "track": str, "artist": str, "positionMs": int, "durationMs": int,
                 "volume": int, "liked": bool, "device": str, "artKey": str}
-ARTS_KEPT = 8   # covers kept (playing track, neighbours, a few recent ones): 180 KB each
+ARTS_KEPT = 12  # covers kept (playing track, 3 neighbours each side, a few recent ones): 180 KB each
+NEAR = 3        # neighbours kept each side
 
 
 def now_ms() -> int:
@@ -210,9 +211,10 @@ class Kitchen:
         # the tracks a « next » / « previous » would play, so the remote shows them at once
         near = {}
         for side in ("next", "prev"):
-            t = msg.get(side)
-            if isinstance(t, dict) and isinstance(t.get("track"), str) and t["track"]:
-                near[side] = {k: t[k] for k in ("track", "artist", "artKey") if isinstance(t.get(k), str)}
+            items = msg.get(side)
+            items = [items] if isinstance(items, dict) else items if isinstance(items, list) else []
+            near[side] = [{k: t[k] for k in ("track", "artist", "artKey") if isinstance(t.get(k), str)}
+                          for t in items[:NEAR] if isinstance(t, dict) and isinstance(t.get("track"), str) and t["track"]]
         self.music, self.music_at, self.near = m, self.clock(), near
 
     def set_art(self, msg: dict) -> None:
@@ -270,8 +272,9 @@ class Kitchen:
         m.update(positionMs=pos, durationMs=m.get("durationMs", 0), artVersion=self.current_art(),
                  liked=m.get("liked", False), device=m.get("device", ""))
         m.pop("artKey", None)
-        for side, t in self.near.items():
-            m[side] = {"track": t["track"], "artist": t.get("artist", ""), "artVersion": self.art_of(t.get("artKey"))}
+        for side, items in self.near.items():   # nearest first
+            m[side] = [{"track": t["track"], "artist": t.get("artist", ""), "artVersion": self.art_of(t.get("artKey"))}
+                       for t in items]
         return m
 
     # ----- snapshot -----

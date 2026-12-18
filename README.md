@@ -334,7 +334,7 @@ flowchart LR
 | `cook.js` | Cooking mode: steps, step timer, ingredients of the step, Wake Lock |
 | `timers.js` | Several timers, ringing, the alarm card; a client of kitchen-hub |
 | `hub.js` | Link to kitchen-hub: hello as the kiosk, reconnection, the hub's clock |
-| `remote-link.js` | The Kitchen Remote's music: what plays, the next and previous tracks, and their covers (RGB565, sent ahead so a swipe on the remote is instant) to the hub; the remote's commands to the player |
+| `remote-link.js` | The Kitchen Remote's music: what plays, 3 tracks each side, and their covers (RGB565, sent ahead so a swipe on the remote is instant) to the hub; the remote's commands to the player |
 | `player.js` | Music state; Spotify back end or demo back end |
 | `music.js` | Music screen, shared controls, library, search, ♥, live volume, device list |
 | `theme.js` | Light / dark: automatic from sunset to sunrise (`sun` of `/api/weather`), the home switch overrides it until the next change (`body.dark`) |
