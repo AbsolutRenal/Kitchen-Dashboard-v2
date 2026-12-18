@@ -1177,6 +1177,8 @@ await test('kitchen-hub: the remote knows the next and previous tracks with thei
     r.send({ type: 'music', action: 'prev' });
     const back = await r.until((m) => m.type === 'state' && m.music.track !== after.music.track, 6000, 'previous track');
     assert.equal(back.music.track, st.music.track, 'previous track, not back to the start');
+    const settled = await r.until((m) => m.type === 'state' && m.music.track === st.music.track && m.music.next, 4000, 'neighbours after going back');
+    assert.equal(settled.music.next.track, after.music.track, 'after going back, « next » is the track just left');
     const settle = async () => { await new Promise((ok) => setTimeout(ok, 800)); try { await r.until(() => false, 200); } catch { /* all read */ } };
     await settle();
     const was = r.last.music.liked;

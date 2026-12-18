@@ -73,22 +73,28 @@ async function refreshLiked(uri) {
   publish();
 }
 
+// The tracks played before this one, as this page saw them (oldest first). It
+// gives « previous »: Spotify's history only lists tracks heard 30 s or more, and
+// right after going back its first entry is the track just left, not the one
+// before. A wrong « previous » showed the remote a cover that then changed.
+let played = [];
+
 async function refreshNear(uri, force = false) {
   if (!force && uri === nearFor) return;
   const before = nearFor;
   nearFor = uri;
-  // Until Spotify answers, never the old neighbours: after a « next » the old
-  // track is the new previous one, after a « previous » the new next one; the
-  // other side is unknown. Stale neighbours made the remote show a wrong cover.
+  let wentBack = false;
   if (!force) {
     const was = sent && before ? { title: sent.track, artist: sent.artist, art: sent.artKey, uri: before } : null;
-    if (uri && near.next?.uri === uri) near = { next: null, prev: was };
-    else if (uri && near.prev?.uri === uri) near = { next: was, prev: null };
-    else near = { next: null, prev: null };
+    if (uri && played.at(-1)?.uri === uri) { played.pop(); wentBack = true; }
+    else if (was && uri) played = [...played, was].slice(-30);
+    // Until Spotify answers, never the old neighbours: the previous one is known,
+    // the next one is the track just left after going back, else unknown.
+    near = { next: wentBack ? was : null, prev: played.at(-1) || null };
   }
   const n = uri ? await player.neighbours() : { next: null, prev: null };
   if (uri !== nearFor) return;   // the track changed meanwhile
-  near = n;
+  near = { next: n.next || near.next, prev: played.at(-1) || n.prev };
   queueArt(near.next?.art);
   queueArt(near.prev?.art);
   publish();
