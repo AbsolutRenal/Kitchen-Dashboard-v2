@@ -1193,6 +1193,35 @@ await test('kitchen-hub: the remote knows the next and previous tracks with thei
   } finally { r.close(); }
 });
 
+await test('kitchen-hub: back and forth, the remote is always told the tracks it will really get, never a loop or old history', async () => {
+  const r = await remote();
+  const p = await hubPage();
+  try {
+    const first = await r.until((m) => m.type === 'state' && m.music.track && m.music.next?.length === 3, 8000, 'music with 3 ahead');
+    const seen = [first.music.track];
+    for (let i = 0; i < 3; i++) {
+      const was = r.last.music.track;
+      r.send({ type: 'music', action: 'next' });
+      const st = await r.until((m) => m.type === 'state' && m.music.track !== was, 6000, 'next track');
+      seen.push(st.music.track);
+    }
+    await new Promise((ok) => setTimeout(ok, 500));
+    try { await r.until(() => false, 200); } catch { /* all read */ }
+    assert.deepEqual(r.last.music.prev.map((t) => t.track), seen.slice(0, 3).reverse(), 'the 3 previous are the ones played, nearest first');
+    for (let i = 0; i < 3; i++) {
+      const was = r.last.music.track;
+      r.send({ type: 'music', action: 'prev' });
+      await r.until((m) => m.type === 'state' && m.music.track !== was, 6000, 'previous track');
+    }
+    await new Promise((ok) => setTimeout(ok, 500));
+    try { await r.until(() => false, 200); } catch { /* all read */ }
+    assert.equal(r.last.music.track, seen[0], 'back where it started');
+    assert.deepEqual(r.last.music.next.map((t) => t.track), seen.slice(1, 4), 'ahead: the tracks just left, nearest first');
+    const ahead = r.last.music.next.map((t) => t.track);
+    assert.equal(new Set(ahead).size, ahead.length, 'no track twice (a looped queue)');
+  } finally { r.close(); }
+});
+
 await test('kitchen-hub: a volume drag on the remote sends one request at a time to the player, ending on the last value', async () => {
   const r = await remote();
   const p = await hubPage();

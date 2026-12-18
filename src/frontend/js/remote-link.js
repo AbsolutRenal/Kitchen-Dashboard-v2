@@ -87,23 +87,32 @@ async function refreshNear(uri, force = false) {
   nearFor = uri;
   if (!force) {
     const was = sent && before ? { title: sent.track, artist: sent.artist, art: sent.artKey, uri: before } : null;
+    // This page reads Spotify every few hundred ms: after quick swipes it may see a
+    // jump of several tracks at once, both ways. Find where the new track was.
+    const back = uri ? played.map((t) => t.uri).lastIndexOf(uri) : -1;
+    const ahead = uri ? near.next.findIndex((t) => t.uri === uri) : -1;
     let next = [];
-    if (uri && played.at(-1)?.uri === uri) {           // went back: the track left is next
-      played.pop();
-      next = [was, ...near.next].filter(Boolean);
-    } else {
-      if (was && uri) played = [...played, was].slice(-30);
-      if (near.next[0]?.uri === uri) next = near.next.slice(1);   // went forward: the rest is still ahead
+    if (back >= 0) {                                    // went back one or more: what was left is ahead
+      next = [...played.slice(back + 1), was, ...near.next].filter(Boolean);   // nearest first
+      played = played.slice(0, back);
+    } else if (ahead >= 0) {                            // went forward one or more
+      played = [...played, was, ...near.next.slice(0, ahead)].filter(Boolean).slice(-30);
+      next = near.next.slice(ahead + 1);
+    } else if (was && uri) {                            // elsewhere (another playlist…): a fresh start ahead
+      played = [...played, was].slice(-30);
     }
     // Until Spotify answers, only what is sure; never the old neighbours.
     near = { next: next.slice(0, player.NEAR), prev: behind() };
   }
   const n = uri ? await player.neighbours() : { next: [], prev: [] };
   if (uri !== nearFor) return;   // the track changed meanwhile
+  // « Previous » only from what this page saw played: Spotify's history follows
+  // what was heard, not what « previous » plays. Its first entry only when this
+  // page has seen nothing yet (just started).
   const prev = behind();
   near = {
     next: n.next.length ? n.next : near.next,
-    prev: [...prev, ...n.prev.filter((t) => !prev.some((p) => p.uri === t.uri))].slice(0, player.NEAR),
+    prev: prev.length ? prev : n.prev.slice(0, 1),
   };
   [...near.next, ...near.prev].forEach((t) => queueArt(t.art));
   publish();

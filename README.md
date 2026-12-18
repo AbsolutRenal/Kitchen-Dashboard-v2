@@ -389,7 +389,7 @@ bash tests/run-tests.sh
 This runs 42 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
 with Claude and Open-Meteo mocked, and kitchen-hub with real WebSocket
-clients) and 56 behaviour tests in real Chromium at
+clients) and 57 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
 list, ideas, scrolling, layout, and a fake Kitchen Remote (Node's WebSocket)

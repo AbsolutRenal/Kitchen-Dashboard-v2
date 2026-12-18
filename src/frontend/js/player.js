@@ -569,7 +569,12 @@ function spotifyBackend(onError) {
         web('/me/player/queue').catch(() => null),
         web('/me/player/recently-played?limit=6').catch(() => null),
       ]);
-      const queued = list(q?.queue || []);
+      // Spotify pads a short queue by looping it (even with repeat off): stop at the
+      // first track already listed, or at the playing one, as upcoming() does.
+      const seen = new Set([cur]);
+      const real = [];
+      for (const t of q?.queue || []) { if (!t?.uri || seen.has(t.uri)) break; seen.add(t.uri); real.push(t); }
+      const queued = list(real);
       return {
         next: local && sdkWindow.next.length >= queued.length ? list(sdkWindow.next) : queued,
         prev: local && sdkWindow.prev.length ? list(sdkWindow.prev) : list((h?.items || []).map((x) => x.track)),
