@@ -19,6 +19,8 @@ let liked = false;
 let likedFor = null;
 let volume = null;        // last volume asked by the remote
 let volumeAt = 0;
+let volumeWanted = null;  // asked while a request was in flight: sent when it returns
+let volumeBusy = false;
 let near = { next: null, prev: null };
 let nearFor = undefined;  // track the neighbours were asked for
 let artsSent = [];        // cover urls the hub has, oldest first
@@ -117,6 +119,22 @@ function queueArt(url) {
   if (url) artChain = artChain.then(() => sendArt(url)).catch(() => {});
 }
 
+// The remote sends up to ~10 volumes a second while its ring is dragged. One
+// request at a time, then only the latest value: no backlog (the sound trailing
+// the finger), no request landing out of order, no 429 from Spotify.
+async function applyVolume() {
+  if (volumeBusy) return;
+  volumeBusy = true;
+  try {
+    while (volumeWanted != null) {
+      const v = volumeWanted;
+      volumeWanted = null;
+      try { await player.setVolume(v); } catch { /* the next state tells */ }
+    }
+  } finally { volumeBusy = false; }
+  publish(true);
+}
+
 async function command({ action, value }) {
   const s = player.getState();
   try {
@@ -124,9 +142,10 @@ async function command({ action, value }) {
     else if (action === 'next') await player.next();
     else if (action === 'prev') await player.prev({ track: true });
     else if (action === 'volume' && Number.isInteger(value)) {
-      volume = value;
+      volume = value;   // reported at once (VOLUME_HOLD), sent when the line is free
       volumeAt = Date.now();
-      await player.setVolume(value);
+      volumeWanted = value;
+      applyVolume();
     } else if (action === 'like' && s.trackUri) {
       const want = !liked;
       await player.setSaved(s.trackUri, want);   // its listener (below) already sets liked

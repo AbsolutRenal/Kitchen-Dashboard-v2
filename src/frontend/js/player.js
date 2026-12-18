@@ -319,7 +319,8 @@ function demoBackend() {
       const near = (i) => { const t = DEMO_TRACKS[i]; return t && { uri: t.uri, title: t.title, artist: t.artist, art: t.art }; };
       return { next: near(queued.length ? queued[0] : queue[(pos + 1) % queue.length]), prev: near(queue[(pos - 1 + queue.length) % queue.length]) };
     },
-    setVolume(pct) { (window.kdDemoVolumes ||= []).push(pct); },   // read by the e2e tests
+    // read by the e2e tests; takes a moment, like a PUT to a Connect device
+    setVolume(pct) { (window.kdDemoVolumes ||= []).push(pct); return new Promise((ok) => setTimeout(ok, 150)); },
     setShuffle(on) { setState({ shuffle: on }); },
     // Straight to a song: inside the context at offset if it is there, else the given list.
     jump(uri, contextUri, offsetUri, uris) {

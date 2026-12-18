@@ -1186,6 +1186,23 @@ await test('kitchen-hub: the remote knows the next and previous tracks with thei
   } finally { r.close(); }
 });
 
+await test('kitchen-hub: a volume drag on the remote sends one request at a time to the player, ending on the last value', async () => {
+  const r = await remote();
+  const p = await hubPage();
+  try {
+    await r.until((m) => m.type === 'state' && m.music.track, 8000, 'music state');
+    const values = [30, 36, 42, 48, 54, 60, 66, 72];
+    for (const v of values) { r.send({ type: 'music', action: 'volume', value: v }); await new Promise((ok) => setTimeout(ok, 40)); }
+    await p.waitForFunction(() => (window.kdDemoVolumes || []).at(-1) === 72, null, { timeout: 4000 });
+    await new Promise((ok) => setTimeout(ok, 400));
+    const sent = await p.evaluate(() => window.kdDemoVolumes);
+    assert.equal(sent.at(-1), 72, 'ends on the last value');
+    assert.ok(sent.length < values.length, `intermediate values dropped (${sent.length} requests for ${values.length} commands)`);
+    const st = await r.until((m) => m.type === 'state' && m.music.volume === 72, 4000, 'volume 72 reported');
+    assert.equal(st.music.volume, 72);
+  } finally { r.close(); }
+});
+
 await test('no JavaScript errors on any page used above', async () => {
   const p = await newPage();
   for (const where of ['music', 'carnet', 'timers']) { await go(p, where); await p.tap('#back'); }
