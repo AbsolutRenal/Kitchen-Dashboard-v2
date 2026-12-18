@@ -101,6 +101,15 @@ a phone on the network), `PORT` (default 5000).
   with its department when several towns share the name
   (`KD_WEATHER_CITY=Montreuil en Pas-de-Calais` or `Montreuil (62)`), or
   `KD_WEATHER_LAT` / `KD_WEATHER_LON` for exact coordinates.
+- **Kitchen Remote** (the round ESP32 remote, [its own repository](https://github.com/AbsolutRenal/ESP32-KitchenDashboard-RemoteControl)):
+  the backend also runs **kitchen-hub**, a WebSocket service on port 8765
+  (`KD_HUB_PORT`; `KD_HUB=0` turns it off). Remotes must send the shared
+  secret `KD_REMOTE_TOKEN`: add it to the Pi's `.env` by hand (any long random
+  text, e.g. `python3 -c "import secrets; print(secrets.token_urlsafe(24))"`),
+  put the same text in the remote's `secrets.h`, then
+  `sudo systemctl restart kitchen-backend`. Without it, the hub still serves
+  the kiosk page (timers) but refuses remotes. Nothing else to install: it
+  uses the standard library only.
 - `SPOONACULAR_API_KEY` is kept for compatibility but not used: its recipes
   are in English with US units; ideas come from Claude and open as French
   recipes through the normal search.

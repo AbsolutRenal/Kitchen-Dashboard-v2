@@ -90,7 +90,9 @@ Several timers can run at once: those started from a recipe step, and your
 own (1, 5, 10 or 30 min, or any length with the stepper). Each one can be
 paused, given one more minute, or removed. When one ends, it **rings** and a
 card stays on top of every screen until you tap « Arrêter », or « +1 min » if
-it needs a bit longer. Timers survive a page reload.
+it needs a bit longer. Timers survive a page reload, and a restart of the Pi:
+they live on the Pi, so the [Kitchen Remote](#kitchen-remote) shows and
+drives the same ones.
 
 | Timers | Alarm |
 |---|---|
@@ -210,6 +212,22 @@ controls, or a swipe down, closes it.
 
 On the other screens, the music shrinks to a small strip at the bottom left.
 
+## Kitchen Remote
+
+A round wireless touch remote (ESP32-S3, 1.75" AMOLED) that sits on the
+worktop: music, timers and a voice shopping list without walking to the wall.
+It has [its own repository](https://github.com/AbsolutRenal/ESP32-KitchenDashboard-RemoteControl);
+the dashboard is its server:
+
+- **music:** the remote shows what the dashboard plays, with the cover, and
+  sends play / pause, next / previous and the volume; the dashboard's player
+  carries them out, on whatever Spotify device plays;
+- **timers:** the same list on both. A timer started on the remote shows on
+  the dashboard, one started from a recipe shows on the remote; both ring at
+  the end, and stopping or « +1 min » on either silences both;
+- **shopping list:** the remote shows how many items are left (voice adding
+  comes next).
+
 ## Coming next
 
 Hands-free control with a Leap Motion (next step in cooking mode with a wave),
@@ -229,6 +247,8 @@ flowchart LR
       API["/api/recipes · /api/favourites · /api/shopping<br/>/api/ideas · /api/weather · /api/spotify"]
       DB[("SQLite<br/>data/dashboard.db")]
       API --- DB
+      HUB["kitchen-hub :8765<br/>(thread, asyncio)<br/>timers, music relay"]
+      HUB --- DB
     end
   end
   API -->|search pages + recipe pages| Sites["Marmiton, 750g,<br/>any recipe link"]
@@ -236,6 +256,8 @@ flowchart LR
   API -->|OAuth tokens| Spotify
   API -->|recipe ideas| Claude["Claude API<br/>(Anthropic)"]
   API -->|forecast| Meteo["Open-Meteo"]
+  R["Kitchen Remote<br/>(ESP32, Wi-Fi)"] <-->|"WebSocket<br/>state ↔ commands, cover"| HUB
+  K <-->|"WebSocket (kiosk)<br/>timers, player state"| HUB
 ```
 
 - **Front end:** a single page in plain HTML, CSS and JavaScript, using native
@@ -282,9 +304,24 @@ flowchart LR
   says so and tries again every minute.
 - **Shopping list:** a SQLite table on the Pi; the QR code is an SVG made by
   the backend (`qrcode`) holding the list as plain text.
-- **Timers, cooking progress, last recipe:** kept in the browser's
-  `localStorage`, so they survive a reload. The alarm sound uses Web Audio,
-  and the screen stays on through the Wake Lock API.
+- **kitchen-hub** (`src/backend/hub`): a WebSocket service on port 8765, in
+  a thread of the backend (waitress does not do WebSockets), standard library
+  only. It speaks the Kitchen Remote's protocol v1 (JSON, a full `state` on
+  every change and every 15 s, `timer_done`). The remote proves itself with
+  `KD_REMOTE_TOKEN`; the kiosk page connects as « kiosk », accepted from the
+  Pi itself only. The hub **owns the timers** (SQLite table `timers`). For the
+  music it is a relay: the page tells it what plays (`music_state`) and sends
+  the cover as 300×300 raw RGB565 (`art`), which the remote downloads from
+  `GET /api/remote/art.rgb565` without decoding anything; the remote's
+  commands go to the page, which plays. It reads the shopping count from the
+  same database.
+- **Timers:** the page applies a command at once and sends it to the hub,
+  whose list then replaces its own; it proposes the ids, so a recipe step
+  knows its timer straight away. Without the hub (backend restarting) the page
+  runs the timers alone and hands them over when it is back. A copy stays in
+  `localStorage`. The alarm sound uses Web Audio.
+- **Cooking progress, last recipe:** kept in the browser's `localStorage`, so
+  they survive a reload. The screen stays on through the Wake Lock API.
 
 ## Front end modules (`src/frontend/js`)
 
@@ -294,7 +331,9 @@ flowchart LR
 | `recipes.js` | Search, results, recipe sheet, save, carnet, the home « Reprendre » block |
 | `recipe-text.js` | Pure text helpers: durations in steps, quantity scaling, ingredient names |
 | `cook.js` | Cooking mode: steps, step timer, ingredients of the step, Wake Lock |
-| `timers.js` | Several timers, ringing, the alarm card |
+| `timers.js` | Several timers, ringing, the alarm card; a client of kitchen-hub |
+| `hub.js` | Link to kitchen-hub: hello as the kiosk, reconnection, the hub's clock |
+| `remote-link.js` | The Kitchen Remote's music: what plays and the cover (RGB565) to the hub, the remote's commands to the player |
 | `player.js` | Music state; Spotify back end or demo back end |
 | `music.js` | Music screen, shared controls, library, search, ♥, live volume, device list |
 | `theme.js` | Light / dark: automatic from sunset to sunrise (`sun` of `/api/weather`), the home switch overrides it until the next change (`body.dark`) |
@@ -315,7 +354,7 @@ More detail: [docs/architecture.md](docs/architecture.md). The design system
 ## Repository layout
 
 ```
-src/backend/      Flask app, SQLite, recipe search and extraction, API routes
+src/backend/      Flask app, SQLite, recipe search and extraction, API routes; hub/ (kitchen-hub, WebSocket)
 src/frontend/     index.html, css/main.css, js/ (ES modules), assets/ (Inter, Caladea fonts)
 tests/            backend (pytest), behaviour tests (Playwright, 800×480 touch), screenshots, fixtures
 scripts/          run.sh (dev launcher), screenshots.sh (README images), migrate-from-v1.sh
@@ -346,12 +385,14 @@ are never overwritten.
 bash tests/run-tests.sh
 ```
 
-This runs 32 backend tests (pytest, on real saved pages from Marmiton, 750g,
+This runs 42 backend tests (pytest, on real saved pages from Marmiton, 750g,
 CuisineAZ and Journal des Femmes, plus the shopping, weather and ideas APIs
-with Claude and Open-Meteo mocked) and 51 behaviour tests in real Chromium at
+with Claude and Open-Meteo mocked, and kitchen-hub with real WebSocket
+clients) and 54 behaviour tests in real Chromium at
 800×480 with touch events. The behaviour tests cover navigation, the
 keyboard, search, recipes, cooking mode, timers, music, weather, shopping
-list, ideas, scrolling and layout. They run against a fake recipe site, the
+list, ideas, scrolling, layout, and a fake Kitchen Remote (Node's WebSocket)
+driving timers and music through kitchen-hub. They run against a fake recipe site, the
 demo music and fixed weather and ideas, so they need neither the Internet,
 Spotify nor an Anthropic key.
 [docs/behaviour-rules.md](docs/behaviour-rules.md) maps each behaviour rule

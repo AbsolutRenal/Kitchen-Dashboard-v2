@@ -1,11 +1,18 @@
-// Kitchen timers: several at once, kept in localStorage (a reload or a kiosk
-// restart does not lose them). A finished timer rings (soft beeps through Web
-// Audio) and shows a card on top of every screen until « Arrêter ».
+// Kitchen timers: several at once. kitchen-hub (hub.js) owns them, so the
+// Kitchen Remote sees, starts, pauses and stops the same ones; this page shows
+// them, sends its commands to the hub and applies them at once (no wait for the
+// answer). Without the hub (backend restarting, `?hub=0`) the page runs them on
+// its own, as before, and hands them over when the hub comes back. A copy stays
+// in localStorage (a reload or a kiosk restart does not lose them).
+// A finished timer rings (soft beeps through Web Audio) and shows a card on top
+// of every screen until « Arrêter ».
 // Shown in: the Minuteurs screen, the home timer block, the cooking mode.
 import { $, el } from './util.js';
+import * as hub from './hub.js';
 
 const KEY = 'kd-timers';
-let timers = load();          // { id, label, total (s), end (ms) | left (ms, paused), paused, done }
+// { id, label, total (s), end (ms) | left (ms, paused), paused, done, source, hub (known by the hub) }
+let timers = load();
 const listeners = new Set();
 let audio = null;
 let beepTimer = null;
@@ -26,9 +33,12 @@ export function fmt(ms) {
   return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(r).padStart(2, '0');
 }
 
-export function add(label, seconds) {
-  const t = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), label, total: seconds, end: Date.now() + seconds * 1000, paused: false, done: false };
+/** Starts a timer; returns its id at once (the page chooses it, the hub keeps it). */
+export function add(label, seconds, source = 'dashboard') {
+  const id = 'd' + Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+  const t = { id, label, total: seconds, end: Date.now() + seconds * 1000, paused: false, done: false, source };
   timers.push(t);
+  hub.send({ type: 'timer', action: 'start', id, durationS: seconds, label, source });
   save();
   changed();
   return t.id;
@@ -40,17 +50,44 @@ export function plusMinute(id) {
   else if (t.paused) t.left += 60_000;
   else t.end += 60_000;
   t.total += 60;
+  hub.send({ type: 'timer', action: 'add', id, seconds: 60 });
   save(); changed();
 }
 export function togglePause(id) {
   const t = find(id); if (!t || t.done) return;
+  hub.send({ type: 'timer', action: t.paused ? 'resume' : 'pause', id });
   if (t.paused) { t.end = Date.now() + t.left; t.paused = false; delete t.left; }
   else { t.left = leftMs(t); t.paused = true; }
   save(); changed();
 }
 export function remove(id) {
   timers = timers.filter((t) => t.id !== id);
+  hub.send({ type: 'timer', action: 'cancel', id });
   save(); changed();
+}
+
+// ------------------------------------------------------------------ hub
+// The hub's list replaces ours; timers it does not know yet (started while it
+// was away, or just now and not answered yet) are kept and handed over.
+function fromHub(msg) {
+  const offset = msg.now - Date.now();
+  const known = new Set(msg.timers.map((t) => t.id));
+  const mine = timers.filter((t) => !t.hub && !known.has(t.id));
+  timers = msg.timers.map((t) => {
+    const paused = t.pausedRemainingMs != null;
+    const end = paused ? undefined : t.endsAt - offset;
+    return { id: t.id, label: t.label, total: t.durationS, end, left: paused ? t.pausedRemainingMs : undefined,
+      paused, done: !paused && end <= Date.now(), source: t.source, hub: true };
+  }).concat(mine);
+  save(); changed();
+}
+function handOver() {
+  const offset = hub.now() - Date.now();
+  const mine = timers.filter((t) => !t.hub).map((t) => ({
+    id: t.id, label: t.label, durationS: Math.max(1, Math.round(t.total)), source: t.source || 'dashboard',
+    endsAt: t.paused ? null : Math.round(t.end + offset), pausedRemainingMs: t.paused ? Math.round(t.left) : null,
+  }));
+  if (mine.length) hub.send({ type: 'timer', action: 'import', timers: mine });
 }
 
 // ------------------------------------------------------------------ ticking
@@ -182,6 +219,8 @@ export function initTimers() {
   $('alarm-plus').addEventListener('click', () => plusMinute($('alarm').dataset.id));
   onChange(renderScreen);
   onChange(renderHomeBlock);
+  hub.on('state', fromHub);
+  hub.onConnect((up) => { if (up) handOver(); });
   setInterval(tick, 250);
   tick();
 }

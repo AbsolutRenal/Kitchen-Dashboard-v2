@@ -37,7 +37,7 @@ function renderTimer() {
       el('div', { class: 'mut small', textContent: 'Pas de durée dans cette étape.' }),
       el('div', { class: 'row-btns' }, ...[5, 10, 20].map((m) => el('button', {
         type: 'button', class: 'btn soft', textContent: m + ' min',
-        onclick: () => { timers.add(recipe.title, m * 60); toast(`Minuteur lancé : ${m} min`); },
+        onclick: () => { timers.add(recipe.title, m * 60, 'recipe'); toast(`Minuteur lancé : ${m} min`); },
       }))));
     return;
   }
@@ -49,7 +49,7 @@ function renderTimer() {
     const idle = el('div', { class: 'ring' }, el('div', {}, el('div', { class: 'rt', textContent: timers.fmt(d.seconds * 1000) }), el('div', { class: 'rl', textContent: durationLabel(d.seconds) })));
     box.replaceChildren(idle, el('button', {
       type: 'button', class: 'btn terra', id: 'cook-start', textContent: '⏱ Lancer',
-      onclick: () => { stepTimer.set(i, timers.add(`${recipe.title} · étape ${i + 1}`, d.seconds)); renderTimer(); },
+      onclick: () => { stepTimer.set(i, timers.add(`${recipe.title} · étape ${i + 1}`, d.seconds, 'recipe')); renderTimer(); },
     }));
     return;
   }

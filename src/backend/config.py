@@ -26,6 +26,17 @@ def load_env_file(path: Path = ENV_FILE) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
+def hub_settings() -> dict:
+    """kitchen-hub, the WebSocket service for the Kitchen Remote and the kiosk.
+    KD_REMOTE_TOKEN is the secret the remote sends in its hello (unset: remotes refused)."""
+    return {
+        "enabled": os.environ.get("KD_HUB", "1") != "0",
+        "host": os.environ.get("KD_HUB_HOST", "0.0.0.0"),
+        "port": int(os.environ.get("KD_HUB_PORT", 8765)),
+        "token": os.environ.get("KD_REMOTE_TOKEN", ""),
+    }
+
+
 def spotify_settings() -> dict:
     return {
         "client_id": os.environ.get("SPOTIFY_CLIENT_ID", ""),

@@ -1,0 +1,394 @@
+"""kitchen-hub: the real-time side of the dashboard, for the Kitchen Remote (a round
+ESP32 touch remote) and the kiosk page itself. Protocol v1: see the Kitchen Remote
+repository, protocol/README.md.
+
+- WebSocket on :8765/ws. Clients say `hello` first:
+    remote: {"type":"hello","device":"kitchen-remote","token":"<KD_REMOTE_TOKEN>"}
+    kiosk:  {"type":"hello","device":"kiosk"}   (only from this machine, no token)
+- The hub owns the kitchen timers (SQLite table `timers`, same database as Flask)
+  and sends the whole state on every change and every 15 s.
+- Music: the kiosk page plays Spotify. It publishes its state (`music_state`,
+  `art`) and executes the remote's commands, which the hub relays to it.
+- Shopping: the hub watches the count of items still to buy (Flask writes the list).
+- HTTP on the same port: GET /api/remote/art.rgb565?size=N (cover, raw RGB565 LE),
+  GET /health.
+
+Runs in a thread of the Flask process (`start_in_thread`), with its own asyncio
+loop and its own SQLite connection: nothing else to deploy.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import re
+import sqlite3
+import threading
+import time
+from pathlib import Path
+from typing import Callable
+
+from . import wsmini
+
+ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,11}$")   # the remote keeps ids in 12 bytes
+LOOPBACK = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS timers (
+    id                TEXT PRIMARY KEY,
+    label             TEXT NOT NULL,
+    duration_s        INTEGER NOT NULL,
+    ends_at           INTEGER,            -- ms since the epoch; NULL while paused
+    paused_remaining  INTEGER,            -- ms; set while paused
+    source            TEXT NOT NULL DEFAULT 'dashboard',
+    done              INTEGER NOT NULL DEFAULT 0,
+    created_at        INTEGER NOT NULL
+);
+"""
+MUSIC_FIELDS = {"playing": bool, "track": str, "artist": str, "positionMs": int, "durationMs": int,
+                "volume": int, "liked": bool, "device": str}
+
+
+def now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+class BadRequest(ValueError):
+    pass
+
+
+class Kitchen:
+    """The state: timers (persisted), music (as the kiosk last told), shopping count."""
+
+    def __init__(self, db_path: Path, clock: Callable[[], int] = now_ms):
+        self.clock = clock
+        self.conn = sqlite3.connect(db_path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.executescript(SCHEMA)
+        self.next_id = 1
+        self.music: dict | None = None
+        self.music_at = 0
+        self.art: bytes | None = None
+        self.art_size = 0
+        self.art_version = 0
+        self.art_key = None
+        self.shopping_count = 0
+
+    # ----- timers -----
+    def timers(self) -> list[dict]:
+        rows = self.conn.execute("SELECT * FROM timers").fetchall()
+        out = [{
+            "id": r["id"], "label": r["label"], "durationS": r["duration_s"],
+            "endsAt": r["ends_at"], "pausedRemainingMs": r["paused_remaining"], "source": r["source"],
+        } for r in rows]
+        # most urgent first: the order of the remote's rings
+        return sorted(out, key=lambda t: (t["endsAt"] if t["endsAt"] is not None else self.clock() + t["pausedRemainingMs"], t["id"]))
+
+    def _timer(self, tid) -> sqlite3.Row:
+        row = self.conn.execute("SELECT * FROM timers WHERE id = ?", (tid,)).fetchone()
+        if row is None:
+            raise BadRequest(f"unknown timer {tid!r}")
+        return row
+
+    def _new_id(self) -> str:
+        while True:
+            tid = f"t{self.next_id}"
+            self.next_id += 1
+            if not self.conn.execute("SELECT 1 FROM timers WHERE id = ?", (tid,)).fetchone():
+                return tid
+
+    @staticmethod
+    def _seconds(value, name) -> int:
+        if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 24 * 3600:
+            raise BadRequest(f"{name} must be an integer between 1 and 86400")
+        return value
+
+    @staticmethod
+    def _label(value) -> str:
+        return (str(value or "").strip() or "Minuteur")[:60]
+
+    def _insert(self, tid, label, duration_s, ends_at, paused, source):
+        self.conn.execute(
+            "INSERT INTO timers (id, label, duration_s, ends_at, paused_remaining, source, done, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (tid, label, duration_s, ends_at, paused, source,
+             int(ends_at is not None and ends_at <= self.clock()), self.clock()))
+
+    def timer_command(self, msg: dict, source: str) -> None:
+        action = msg.get("action")
+        now = self.clock()
+        with self.conn:
+            if action == "start":
+                seconds = self._seconds(msg.get("durationS"), "durationS")
+                tid = msg.get("id")
+                if tid is None:
+                    tid = self._new_id()
+                elif not isinstance(tid, str) or not ID_RE.match(tid):
+                    raise BadRequest("id: 1 to 11 letters, digits, - or _")
+                elif self.conn.execute("SELECT 1 FROM timers WHERE id = ?", (tid,)).fetchone():
+                    return   # already started (a retry): nothing to do
+                src = msg.get("source") if msg.get("source") in ("remote", "dashboard", "recipe") else source
+                self._insert(tid, self._label(msg.get("label")), seconds, now + seconds * 1000, None, src)
+                return
+            if action == "import":
+                # the kiosk hands over timers it ran alone while the hub was away
+                for t in msg.get("timers") or []:
+                    if not isinstance(t, dict) or not ID_RE.match(str(t.get("id", ""))):
+                        continue
+                    if self.conn.execute("SELECT 1 FROM timers WHERE id = ?", (t["id"],)).fetchone():
+                        continue
+                    seconds = self._seconds(t.get("durationS"), "durationS")
+                    ends, paused = t.get("endsAt"), t.get("pausedRemainingMs")
+                    if paused is not None:
+                        ends, paused = None, max(0, int(paused))
+                    elif not isinstance(ends, int):
+                        continue
+                    self._insert(t["id"], self._label(t.get("label")), seconds, ends, paused,
+                                 t.get("source") if t.get("source") in ("remote", "dashboard", "recipe") else "dashboard")
+                return
+            t = self._timer(msg.get("id"))
+            if action == "cancel":
+                self.conn.execute("DELETE FROM timers WHERE id = ?", (t["id"],))
+            elif action == "pause":
+                if t["paused_remaining"] is None:
+                    self.conn.execute("UPDATE timers SET paused_remaining = ?, ends_at = NULL WHERE id = ?",
+                                      (max(0, t["ends_at"] - now), t["id"]))
+            elif action == "resume":
+                if t["paused_remaining"] is not None:
+                    self.conn.execute("UPDATE timers SET ends_at = ?, paused_remaining = NULL, done = 0 WHERE id = ?",
+                                      (now + t["paused_remaining"], t["id"]))
+            elif action == "add":
+                extra = self._seconds(msg.get("seconds", 60), "seconds")
+                if t["paused_remaining"] is not None:
+                    self.conn.execute("UPDATE timers SET paused_remaining = paused_remaining + ?, duration_s = duration_s + ? WHERE id = ?",
+                                      (extra * 1000, extra, t["id"]))
+                elif t["ends_at"] <= now:
+                    # a finished timer starts again for `extra` (the alarm's « +1 min »)
+                    self.conn.execute("UPDATE timers SET ends_at = ?, duration_s = ?, done = 0 WHERE id = ?",
+                                      (now + extra * 1000, extra, t["id"]))
+                else:
+                    self.conn.execute("UPDATE timers SET ends_at = ends_at + ?, duration_s = duration_s + ? WHERE id = ?",
+                                      (extra * 1000, extra, t["id"]))
+            else:
+                raise BadRequest(f"unknown timer action {action!r}")
+
+    def due_timers(self) -> list[sqlite3.Row]:
+        """Timers that just ended; each one is reported once."""
+        with self.conn:
+            rows = self.conn.execute("SELECT * FROM timers WHERE done = 0 AND ends_at IS NOT NULL AND ends_at <= ?",
+                                     (self.clock(),)).fetchall()
+            for r in rows:
+                self.conn.execute("UPDATE timers SET done = 1 WHERE id = ?", (r["id"],))
+        return rows
+
+    # ----- shopping -----
+    def refresh_shopping(self) -> bool:
+        try:
+            (n,) = self.conn.execute("SELECT COUNT(*) FROM shopping WHERE done = 0").fetchone()
+        except sqlite3.OperationalError:   # table not created yet (Flask creates it)
+            n = 0
+        changed = n != self.shopping_count
+        self.shopping_count = n
+        return changed
+
+    # ----- music (from the kiosk) -----
+    def set_music(self, msg: dict) -> None:
+        m = {}
+        for key, kind in MUSIC_FIELDS.items():
+            v = msg.get(key)
+            if isinstance(v, kind) and not (kind is int and isinstance(v, bool)):
+                m[key] = v
+        m.setdefault("playing", False)
+        m.setdefault("track", "")
+        m.setdefault("artist", "")
+        m["volume"] = max(0, min(100, m.get("volume", 0)))
+        self.music, self.music_at = m, self.clock()
+
+    def set_art(self, msg: dict) -> None:
+        size = msg.get("size")
+        if not isinstance(size, int) or not 16 <= size <= 466:
+            raise BadRequest("art size must be 16-466")
+        data = base64.b64decode(msg.get("rgb565") or "", validate=True)
+        if len(data) != size * size * 2:
+            raise BadRequest("art: size x size x 2 bytes expected")
+        self.art, self.art_size, self.art_key = data, size, msg.get("key")
+        self.art_version += 1
+
+    def art_rgb565(self, size: int) -> bytes | None:
+        if self.art is None:
+            return None
+        if size == self.art_size:
+            return self.art
+        # nearest neighbour: good enough for a 1.75" screen, no imaging library needed
+        src, n = self.art, self.art_size
+        cols = [x * n // size * 2 for x in range(size)]
+        rows = []
+        for y in range(size):
+            base = (y * n // size) * n * 2
+            rows.append(b"".join(src[base + c:base + c + 2] for c in cols))
+        return b"".join(rows)
+
+    def music_state(self) -> dict:
+        m = dict(self.music or {"playing": False, "track": "", "artist": "", "volume": 0})
+        pos = m.get("positionMs", 0)
+        if m.get("playing"):
+            pos += self.clock() - self.music_at
+        if m.get("durationMs"):
+            pos = min(pos, m["durationMs"])
+        m.update(positionMs=pos, durationMs=m.get("durationMs", 0), artVersion=self.art_version,
+                 liked=m.get("liked", False), device=m.get("device", ""))
+        return m
+
+    # ----- snapshot -----
+    def state(self) -> dict:
+        return {"type": "state", "v": 1, "now": self.clock(), "music": self.music_state(),
+                "timers": self.timers(), "shopping": {"count": self.shopping_count}}
+
+
+class Hub:
+    def __init__(self, kitchen: Kitchen, token: str, log=print):
+        self.k = kitchen
+        self.token = token
+        self.log = log
+        self.remotes: set = set()
+        self.kiosks: set = set()
+
+    async def send(self, ws, msg: dict) -> None:
+        try:
+            await ws.send(json.dumps(msg, ensure_ascii=False))
+        except (wsmini.ConnectionClosed, ConnectionError):
+            self.remotes.discard(ws)
+            self.kiosks.discard(ws)
+
+    async def broadcast(self, msg: dict) -> None:
+        for ws in list(self.remotes | self.kiosks):
+            await self.send(ws, msg)
+
+    async def handle(self, reader, writer):
+        try:
+            (method, path, *_), headers = await wsmini.read_http_head(reader)
+        except (asyncio.IncompleteReadError, ValueError, ConnectionError):
+            writer.close()
+            return
+        if path.split("?")[0] == "/ws" and await wsmini.server_handshake(writer, headers):
+            peer = (writer.get_extra_info("peername") or ("?",))[0]
+            await self.session(wsmini.WebSocket(reader, writer), peer)
+        else:
+            await self.http(method, path, writer)
+
+    async def session(self, ws, peer: str):
+        try:
+            hello = json.loads(await asyncio.wait_for(ws.recv(), 10) or "")
+        except (ValueError, asyncio.TimeoutError):
+            hello = {}
+        device = hello.get("device", "?") if isinstance(hello, dict) else "?"
+        kiosk = device == "kiosk" and peer in LOOPBACK
+        remote = (isinstance(hello, dict) and hello.get("type") == "hello" and not kiosk
+                  and bool(self.token) and hello.get("token") == self.token)
+        if not (kiosk or remote):
+            why = "KD_REMOTE_TOKEN is not set on the Pi" if not self.token else "hello with a valid token expected first"
+            await self.send(ws, {"type": "error", "code": "unauthorized", "message": why})
+            await ws.close(4001, "unauthorized")
+            return
+        group = self.kiosks if kiosk else self.remotes
+        group.add(ws)
+        self.log(f"hub: + {device} ({peer})")
+        await self.send(ws, self.k.state())
+        while (text := await ws.recv()) is not None:
+            await self.command(ws, text, kiosk)
+        group.discard(ws)
+        self.log(f"hub: - {device} ({peer})")
+
+    async def command(self, ws, text: str, kiosk: bool):
+        try:
+            msg = json.loads(text)
+            if not isinstance(msg, dict):
+                raise BadRequest("a JSON object expected")
+            kind = msg.get("type")
+            if kind == "ping":
+                await self.send(ws, {"type": "pong", "now": self.k.clock()})
+                return
+            if kind == "timer":
+                self.k.timer_command(msg, "dashboard" if kiosk else "remote")
+            elif kind == "music" and not kiosk:
+                if not self.kiosks:
+                    raise BadRequest("the dashboard's player is not connected")
+                if msg.get("action") == "volume" and not (isinstance(msg.get("value"), int) and 0 <= msg["value"] <= 100):
+                    raise BadRequest("volume value must be an integer 0-100")
+                for k in list(self.kiosks):   # the kiosk plays; it answers with a music_state
+                    await self.send(k, {"type": "music", "action": msg.get("action"), "value": msg.get("value")})
+                return
+            elif kind == "music_state" and kiosk:
+                self.k.set_music(msg)
+            elif kind == "art" and kiosk:
+                self.k.set_art(msg)
+            else:
+                raise BadRequest(f"unknown message type {kind!r}")
+        except (BadRequest, ValueError, TypeError) as e:   # json errors are ValueErrors
+            await self.send(ws, {"type": "error", "code": "bad_request", "message": str(e)})
+            return
+        await self.broadcast(self.k.state())
+
+    async def http(self, method: str, path: str, writer):
+        route, _, query = path.partition("?")
+        params = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+        status, ctype, body = "404 Not Found", "application/json", b'{"error":"not_found"}'
+        if method == "GET" and route == "/health":
+            status, body = "200 OK", json.dumps({"ok": True, "remotes": len(self.remotes), "kiosks": len(self.kiosks)}).encode()
+        elif method == "GET" and route == "/api/remote/art.rgb565":
+            try:
+                size = max(16, min(466, int(params.get("size", "300"))))
+            except ValueError:
+                size = 300
+            art = self.k.art_rgb565(size)
+            if art is not None:
+                status, ctype, body = "200 OK", "application/octet-stream", art
+        writer.write(f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"
+                     "Cache-Control: no-store\r\nConnection: close\r\n\r\n".encode() + body)
+        try:
+            await writer.drain()
+        finally:
+            writer.close()
+
+    async def ticker(self, every=0.2, resync=15.0):
+        last_sync = last_shop = time.monotonic()
+        while True:
+            await asyncio.sleep(every)
+            changed = False
+            for t in self.k.due_timers():
+                self.log(f"hub: timer done {t['label']}")
+                await self.broadcast({"type": "timer_done", "id": t["id"], "label": t["label"]})
+                changed = True
+            if time.monotonic() - last_shop >= 1.0:
+                last_shop = time.monotonic()
+                changed |= self.k.refresh_shopping()
+            if changed or time.monotonic() - last_sync > resync:
+                last_sync = time.monotonic()
+                await self.broadcast(self.k.state())
+
+
+async def serve(db_path: Path, host="0.0.0.0", port=8765, token="", log=print, clock=now_ms):
+    """Starts the hub. Returns (hub, server, ticker task)."""
+    kitchen = Kitchen(db_path, clock)
+    kitchen.refresh_shopping()
+    hub = Hub(kitchen, token, log)
+    server = await asyncio.start_server(hub.handle, host, port)
+    return hub, server, asyncio.create_task(hub.ticker())
+
+
+def start_in_thread(db_path: Path, host: str, port: int, token: str, log=print) -> threading.Thread:
+    """Runs the hub next to waitress, in a daemon thread with its own event loop."""
+    def run():
+        async def main():
+            try:
+                _, server, ticker = await serve(db_path, host, port, token, log)
+            except OSError as e:   # port taken: the dashboard still works, timers stay in the browser
+                log(f"hub: cannot listen on {host}:{port} ({e}); the dashboard runs without it")
+                return
+            log(f"hub: ws://{host}:{port}/ws" + ("" if token else " (no KD_REMOTE_TOKEN: remotes refused)"))
+            async with server:
+                await asyncio.gather(server.serve_forever(), ticker)
+        asyncio.run(main())
+
+    th = threading.Thread(target=run, name="kitchen-hub", daemon=True)
+    th.start()
+    return th

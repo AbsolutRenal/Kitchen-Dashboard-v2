@@ -39,6 +39,7 @@ def create_app() -> Flask:
             spotify=bool(os.environ.get("SPOTIFY_CLIENT_ID")),
             demo=os.environ.get("KD_DEMO") == "1",
             ideas=ideas.available(),
+            hub=config.hub_settings()["port"] if config.hub_settings()["enabled"] else None,
         )
 
     @app.get("/", defaults={"path": ""})
@@ -63,6 +64,11 @@ app = create_app()
 if __name__ == "__main__":
     host = os.environ.get("HOST", "127.0.0.1")
     port = int(os.environ.get("PORT", 5000))
+    hub = config.hub_settings()
+    if hub["enabled"]:
+        from hub import server as hub_server
+        hub_server.start_in_thread(config.DB_PATH, hub["host"], hub["port"], hub["token"],
+                                   log=lambda *a: print(*a, flush=True))
     if os.environ.get("KD_DEV") == "1":
         app.run(host=host, port=port, debug=True)
     else:

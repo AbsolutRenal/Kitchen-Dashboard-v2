@@ -19,6 +19,8 @@ needs a server on the Internet.
 | `routes/shopping.py` | `GET/POST/DELETE /api/shopping`, `PATCH/DELETE /api/shopping/<id>`, `qr.svg`, `text` |
 | `routes/ideas.py` | `POST /api/ideas`: Claude (`claude-opus-5-5`, structured output) with date, fridge, wishes, saved titles; `POST /api/ideas/link`: the request as text + QR SVG, pasted in Claude on the phone; `GET /api/ideas/usage`: cost of the dashboard's own calls (`ai_usage` table), credit left if `KD_AI_CREDIT` |
 | `routes/spotify.py` | `login`, `callback`, `token`, `status`; same scopes and token file as V1 |
+| `hub/server.py` | kitchen-hub, for the Kitchen Remote: WebSocket `:8765/ws` (`KD_HUB_PORT`), started by `app.py` in a daemon thread with its own asyncio loop and SQLite connection. Protocol v1 (Kitchen Remote repository, `protocol/README.md`): `hello` (remote: `KD_REMOTE_TOKEN`, else close 4001; kiosk: from loopback only), full `state` on every change and every 15 s, `timer_done`. Owns the `timers` table (start with an id proposed by the page, pause, resume, add, cancel, import). Relays the remote's `music` commands to the kiosk; keeps the kiosk's `music_state` and cover (`art`, RGB565). HTTP on the same port: `GET /api/remote/art.rgb565?size=N` (nearest-neighbour resize), `GET /health` |
+| `hub/wsmini.py` | Minimal WebSocket (RFC 6455), standard library only, from the Kitchen Remote repository |
 
 ## Front end (`src/frontend/js`)
 
@@ -29,7 +31,9 @@ needs a server on the Internet.
 | `recipes.js` | Search, results, recipe sheet (servings, ingredients to tick, timers on steps), save, carnet, home « Reprendre » block |
 | `recipe-text.js` | Pure text helpers: durations in steps, quantity scaling, ingredient names |
 | `cook.js` | Cooking mode: one step at a time, step timer, ingredients of the step, screen kept on (Wake Lock) |
-| `timers.js` | Several timers in localStorage, ring (Web Audio) + card on top until « Arrêter » |
+| `timers.js` | Several timers, ring (Web Audio) + card on top until « Arrêter ». Client of kitchen-hub: a command is applied at once and sent; the hub's `state` replaces the list, keeping the timers the hub does not know yet (handed over with `import` on every connection: started while it was away, or from a `localStorage` older than the hub). `?hub=0`: page only (the behaviour tests, fake clock) |
+| `hub.js` | WebSocket to kitchen-hub (port from `/api/config`), hello as « kiosk », reconnects every 2 s, `now()` on the hub's clock |
+| `remote-link.js` | Kitchen Remote music: publishes `music_state` when what the remote shows changes (not every second), the cover as 300×300 RGB565 base64, and runs the relayed commands (toggle, next, prev, volume, like) on `player.js` |
 | `player.js` | Music state hub; Spotify back end (Web Playback SDK device + Web API commands, polling `/me/player`) or demo back end; device list (`GET /me/player/devices`) and transfer (`PUT /me/player`); commands go to the active device; the dashboard queue (`enqueue`, `moveQueued`, `removeQueued`, fed to `POST /me/player/queue` one track at a time, 12 s before the end) and `upcoming()` (`GET /me/player/queue`); `jumpQueued` / `jumpUpcoming` start a queued song at once (context + offset, or a uris list; never repeated « next »); `savedMany` (♥, `GET /me/library/contains`, 20 uris a call, cached); `libraryPage(kind, next)` gives the user's playlists / albums / liked songs / artists 50 at a time (`next` = Spotify's next URL; `music.js` asks for it when the list nears its end, 400 px); `library('mix')` builds « Pour toi » from `/me/top/tracks` and `/me/player/recently-played`; `detail()` of a playlist whose items Spotify refuses returns `{locked: true}` (plays as a context, no list) |
 | `music.js` | Music screen, shared controls (home block, strip), library and Spotify search by kind, device picker; long press wired to `ctxmenu.js` |
 | `theme.js` | Light / dark theme: `body.dark` overrides the colour variables and the few fixed colours (end of `main.css`). Automatic: dark between sunset and sunrise from `/api/weather` `sun` (local "HH:MM", cached in `kd.sun`); a tap on the home switch stores `kd.theme` = `{mode, until: next sunrise/sunset}`. The shown theme (`kd.theme.now`) is applied by an inline script in `index.html` before the first paint |
@@ -48,6 +52,11 @@ alarm (900), keyboard (1000), toast (1100). Design: zen, in blocks (see
 `docs/design.md`).
 
 ## Notable choices
+
+- kitchen-hub runs inside the backend process rather than as a third systemd
+  service: one thing to deploy and restart, and the hub shares `.env` and the
+  database path. If its port is taken, the dashboard still runs (timers in the
+  page).
 
 - Spotify commands go through the Web API, not the SDK: the same buttons drive
   the Pi, the phone, or a Raspotify device (ADR-002 plan B works unchanged).

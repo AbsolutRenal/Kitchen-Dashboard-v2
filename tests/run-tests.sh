@@ -28,13 +28,14 @@ export KD_DATA_DIR="$(mktemp -d)"          # never the real data/
 export PORT
 unset SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET KD_DEMO ANTHROPIC_API_KEY
 export KD_WEATHER_FAKE=1 KD_IDEAS_FAKE=1   # fixed weather and ideas: no network, no API key
+export KD_HUB_PORT=5056 KD_HUB_HOST=127.0.0.1 KD_REMOTE_TOKEN=test-token   # kitchen-hub (8765 is the fake site here)
 
 "$PY" "$ROOT/src/backend/app.py" >/tmp/kd-test-app.log 2>&1 &
 APP_PID=$!
 "$PY" -m http.server 8765 --bind 127.0.0.1 --directory "$SITE_DIR" >/tmp/kd-test-site.log 2>&1 &
 SITE_PID=$!
 trap 'kill $APP_PID $SITE_PID 2>/dev/null || true' EXIT
-for _ in $(seq 1 40); do curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && break; sleep 0.25; done
+for _ in $(seq 1 40); do curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1 && curl -fsS "http://127.0.0.1:$KD_HUB_PORT/health" >/dev/null 2>&1 && break; sleep 0.25; done
 
 echo "=== behaviour (Chromium 800x480, touch)"
 cd "$ROOT/tests"

@@ -9,7 +9,10 @@ const results = [];
 let failures = 0;
 const openContexts = [];
 
+// Pages stay off kitchen-hub (`hub=0`): timers run in the page, where the fake
+// clock drives them. The hub tests below opt in with `hub=1`.
 async function newPage(url = APP + '?demo=1', { clock = false } = {}) {
+  if (!/[?&]hub=/.test(url)) url += (url.includes('?') ? '&' : '?') + 'hub=0';
   const ctx = await browser.newContext({ viewport: { width: 800, height: 480 }, hasTouch: true, locale: 'fr-FR' });
   const page = await ctx.newPage();
   openContexts.push(ctx);
@@ -1066,6 +1069,94 @@ await test('lists scroll by dragging, also when the screen sends mouse events (P
   await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await p.waitForTimeout(300);
   assert.ok(await p.$eval('#music-list', (e) => e.scrollTop) > 50, 'touch swipe scrolled');
+});
+
+// ------------------------------------------------------------ kitchen-hub (Kitchen Remote)
+// A fake Kitchen Remote: Node's own WebSocket, the protocol v1 hello with the token.
+const HUB = `ws://127.0.0.1:${process.env.KD_HUB_PORT || 5056}/ws`;
+async function remote() {
+  const ws = new WebSocket(HUB);
+  const inbox = [];
+  let wake = () => {};
+  ws.onmessage = (e) => { inbox.push(JSON.parse(e.data)); wake(); };
+  await new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = () => ko(new Error('hub not reachable at ' + HUB)); });
+  ws.send(JSON.stringify({ type: 'hello', device: 'kitchen-remote', fw: 'test', token: process.env.KD_REMOTE_TOKEN || 'test-token' }));
+  const r = {
+    last: null,
+    send: (m) => ws.send(JSON.stringify(m)),
+    /** Next message (state or event) for which pred is true. */
+    async until(pred, ms = 6000, what = 'a message') {
+      const end = Date.now() + ms;
+      for (;;) {
+        while (inbox.length) { const m = inbox.shift(); if (m.type === 'state') r.last = m; if (pred(m)) return m; }
+        if (Date.now() > end) throw new Error('remote: no ' + what);
+        await new Promise((ok) => { wake = ok; setTimeout(ok, 100); });
+      }
+    },
+    close: () => ws.close(),
+  };
+  const st = await r.until((m) => m.type === 'state', 6000, 'first state');
+  for (const t of st.timers) r.send({ type: 'timer', action: 'cancel', id: t.id });   // start clean
+  return r;
+}
+const hubPage = () => newPage(APP + '?demo=1&hub=1');
+const timerNamed = (st, label) => st.type === 'state' && st.timers.find((t) => t.label === label);
+
+await test('kitchen-hub: a timer started on the dashboard reaches the Kitchen Remote, and the remote\'s timers show on the dashboard', async () => {
+  const r = await remote();
+  const p = await hubPage();
+  try {
+    await go(p, 'timers');
+    await p.tap('[data-preset="300"]');
+    const st = await r.until((m) => timerNamed(m, '5 min'), 6000, 'timer « 5 min »');
+    assert.equal(timerNamed(st, '5 min').source, 'dashboard');
+    r.send({ type: 'timer', action: 'start', durationS: 600, label: 'Pâtes' });
+    await p.locator('.tcard', { hasText: 'Pâtes' }).waitFor({ timeout: 4000 });
+    assert.equal(await p.locator('.tcard').count(), 2);
+    r.send({ type: 'timer', action: 'cancel', id: timerNamed(st, '5 min').id });
+    await p.waitForFunction(() => document.querySelectorAll('.tcard').length === 1, null, { timeout: 4000 });
+    await p.locator('.tcard').first().locator('[aria-label=Pause]').tap();
+    const paused = await r.until((m) => timerNamed(m, 'Pâtes')?.pausedRemainingMs > 0, 6000, 'paused « Pâtes »');
+    assert.equal(timerNamed(paused, 'Pâtes').endsAt, null);
+  } finally { r.close(); }
+});
+
+await test('kitchen-hub: a timer ends, both ring; the remote\'s « +1 min » or stop silences the dashboard', async () => {
+  const r = await remote();
+  const p = await hubPage();
+  try {
+    r.send({ type: 'timer', action: 'start', durationS: 2, label: 'Thé' });
+    const done = await r.until((m) => m.type === 'timer_done', 6000, 'timer_done');
+    assert.equal(done.label, 'Thé');
+    await p.waitForSelector('#alarm:not([hidden])', { timeout: 4000 });
+    assert.equal(await p.textContent('#alarm-title'), 'Thé');
+    r.send({ type: 'timer', action: 'add', id: done.id, seconds: 60 });
+    await p.waitForSelector('#alarm', { state: 'hidden', timeout: 4000 });
+    await p.tap('#timer-block');
+    await p.waitForSelector('#s-timers.active');
+    assert.match(await p.locator('.tcard .rt').first().textContent(), /^0(1:00|0:59|0:58)$/);
+    r.send({ type: 'timer', action: 'cancel', id: done.id });
+    await p.waitForFunction(() => !document.querySelector('.tcard'), null, { timeout: 4000 });
+  } finally { r.close(); }
+});
+
+await test('kitchen-hub: the Kitchen Remote drives the dashboard\'s player and gets what plays, with the cover in RGB565', async () => {
+  const r = await remote();
+  const p = await hubPage();
+  try {
+    const st = await r.until((m) => m.type === 'state' && m.music.track, 8000, 'music state');
+    const playing = st.music.playing;
+    r.send({ type: 'music', action: 'volume', value: 40 });
+    await p.waitForFunction(() => (window.kdDemoVolumes || []).includes(40), null, { timeout: 4000 });
+    r.send({ type: 'music', action: 'toggle' });
+    await r.until((m) => m.type === 'state' && m.music.playing === !playing, 6000, 'play/pause change');
+    const withArt = await r.until((m) => m.type === 'state' && m.music.artVersion > 0, 6000, 'cover');
+    const port = new URL(HUB).port;
+    const res = await fetch(`http://127.0.0.1:${port}/api/remote/art.rgb565?size=300`);
+    assert.equal(res.status, 200);
+    assert.equal((await res.arrayBuffer()).byteLength, 300 * 300 * 2);
+    assert.ok(withArt.music.track.length > 0);
+  } finally { r.close(); }
 });
 
 await test('no JavaScript errors on any page used above', async () => {

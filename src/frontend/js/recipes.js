@@ -150,7 +150,7 @@ function stepRow(text, n) {
   if (d) {
     row.lastChild.append(' ', el('button', {
       type: 'button', class: 'chip timer', textContent: '⏱ ' + durationLabel(d.seconds),
-      onclick: () => { timers.add(current?.title || 'Minuteur', d.seconds); toast(`Minuteur lancé : ${durationLabel(d.seconds)}`); },
+      onclick: () => { timers.add(current?.title || 'Minuteur', d.seconds, 'recipe'); toast(`Minuteur lancé : ${durationLabel(d.seconds)}`); },
     }));
   }
   return row;

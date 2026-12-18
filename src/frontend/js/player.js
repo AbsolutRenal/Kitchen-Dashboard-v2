@@ -414,7 +414,7 @@ function spotifyBackend(onError) {
     }
   }
 
-  const asDevice = (d) => d && { id: d.id, name: d.name, type: d.type, active: !!d.is_active, self: !!deviceId && d.id === deviceId };
+  const asDevice = (d) => d && { id: d.id, name: d.name, type: d.type, active: !!d.is_active, self: !!deviceId && d.id === deviceId, volume: d.volume_percent ?? null };
 
   // « Pour toi »: what the API still gives about the user's listening (Spotify's
   // own Daily Mix / Discover Weekly are not given to apps). A list that fails or

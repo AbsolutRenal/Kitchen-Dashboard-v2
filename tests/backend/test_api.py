@@ -14,7 +14,8 @@ sys.path.insert(0, str(BACKEND))
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setenv("KD_DATA_DIR", str(tmp_path))
-    for var in ("SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET", "KD_DEMO", "ANTHROPIC_API_KEY", "KD_IDEAS_FAKE", "KD_WEATHER_FAKE"):
+    for var in ("SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET", "KD_DEMO", "ANTHROPIC_API_KEY", "KD_IDEAS_FAKE", "KD_WEATHER_FAKE",
+                "KD_HUB", "KD_HUB_PORT", "KD_HUB_HOST", "KD_REMOTE_TOKEN"):
         monkeypatch.delenv(var, raising=False)
     import config
     importlib.reload(config)
@@ -74,7 +75,7 @@ def test_v1_database_is_upgraded_in_place(tmp_path, monkeypatch):
 def test_spotify_status_without_keys(client):
     assert client.get("/api/spotify/status").json == {"configured": False, "logged_in": False}
     assert client.get("/api/spotify/token").status_code == 401
-    assert client.get("/api/config").json == {"spotify": False, "demo": False, "ideas": False}
+    assert client.get("/api/config").json == {"spotify": False, "demo": False, "ideas": False, "hub": 8765}
 
 
 def test_spotify_token_is_read_from_v1_token_file(client, tmp_path):
