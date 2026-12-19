@@ -15,8 +15,9 @@ repository, protocol/README.md.
   its items added to the same list, `shopping_added` broadcast; `shopping undo`
   removes them again (the remote offers it for 5 s).
 - HTTP on the same port: GET /api/remote/art.rgb565?size=N[&v=artVersion] (a cover,
-  raw RGB565 LE; without v, the playing track's), POST /api/voice,
-  GET /health.
+  raw RGB565 LE; without v, the playing track's), GET /api/remote/shopping-qr.bin?v=
+  (the shopping list's QR code, the dashboard's own, as modules; state.shopping.qrVersion),
+  POST /api/voice, GET /health.
 
 Runs in a thread of the Flask process (`start_in_thread`), with its own asyncio
 loop and its own SQLite connection: nothing else to deploy.
@@ -30,10 +31,18 @@ import re
 import sqlite3
 import threading
 import time
+import zlib
 from pathlib import Path
 from typing import Callable
 
 from . import voice, wsmini
+
+
+def shopping_as_text(items: list[dict]) -> str:
+    """The dashboard's text for the list's QR code (routes/shopping.py), imported late:
+    the hub's tests and tools do not need Flask."""
+    from routes.shopping import as_text
+    return as_text(items)
 
 ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,11}$")   # the remote keeps ids in 12 bytes
 LOOPBACK = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
@@ -82,6 +91,8 @@ class Kitchen:
         self.art_version = (int(time.time()) % 1_000_000) * 1000
         self.near: dict = {}      # "next" / "prev" -> {"track", "artist", "artKey"}
         self.shopping_count = 0
+        self.shopping_text = ""      # the list as its QR code carries it (routes.shopping.as_text)
+        self.shopping_qr_version = 0   # changes with that text; 0: nothing to buy
         self.undo: dict[str, tuple[list[int], int]] = {}   # token -> (shopping ids added, expiry ms)
         self.undo_ids = 0
 
@@ -198,9 +209,33 @@ class Kitchen:
             (n,) = self.conn.execute("SELECT COUNT(*) FROM shopping WHERE done = 0").fetchone()
         except sqlite3.OperationalError:   # table not created yet (Flask creates it)
             n = 0
-        changed = n != self.shopping_count
-        self.shopping_count = n
+        try:
+            rows = self.conn.execute("SELECT text, recipe, done FROM shopping ORDER BY done, id").fetchall()
+        except sqlite3.OperationalError:
+            rows = []
+        text = shopping_as_text([{"text": r[0], "recipe": r[1], "done": bool(r[2])} for r in rows]) if n else ""
+        version = zlib.crc32(text.encode()) & 0x7FFFFFFF or 1 if text else 0
+        changed = n != self.shopping_count or version != self.shopping_qr_version
+        self.shopping_count, self.shopping_text, self.shopping_qr_version = n, text, version
         return changed
+
+    def shopping_qr(self, version: int) -> bytes | None:
+        """The list's QR code (the dashboard's: same text, error correction L), for the remote:
+        one byte N (modules a side), then N×N bits row by row, most significant first; no
+        quiet zone (the remote draws it). None if `version` is not the current list."""
+        if not self.shopping_text or version != self.shopping_qr_version:
+            return None
+        import qrcode   # the dashboard's own dependency (routes/shopping.py)
+        qr = qrcode.QRCode(border=0, error_correction=qrcode.constants.ERROR_CORRECT_L)
+        qr.add_data(self.shopping_text)
+        qr.make(fit=True)
+        m = qr.get_matrix()
+        n = len(m)
+        bits = bytearray((n * n + 7) // 8)
+        for i, on in enumerate(c for row in m for c in row):
+            if on:
+                bits[i // 8] |= 0x80 >> (i % 8)
+        return bytes([n]) + bytes(bits)
 
     def add_shopping(self, items: list[str]) -> str:
         """Adds what is not on the list yet (to buy), as the dashboard does. Returns
@@ -314,7 +349,7 @@ class Kitchen:
         return {"type": "state", "v": 1, "now": now,
                 "utcOffsetMin": time.localtime(now / 1000).tm_gmtoff // 60,   # the remote has no time zone
                 "music": self.music_state(),
-                "timers": self.timers(), "shopping": {"count": self.shopping_count}}
+                "timers": self.timers(), "shopping": {"count": self.shopping_count, "qrVersion": self.shopping_qr_version}}
 
 
 class Hub:
@@ -459,6 +494,13 @@ class Hub:
             art = self.k.art_rgb565(size, version)
             if art is not None:
                 status, ctype, body = "200 OK", "application/octet-stream", art
+        elif method == "GET" and route == "/api/remote/shopping-qr.bin":
+            try:
+                qr = self.k.shopping_qr(int(params.get("v", "0")))
+            except ValueError:
+                qr = None
+            if qr is not None:
+                status, ctype, body = "200 OK", "application/octet-stream", qr
         writer.write(f"HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\n"
                      "Cache-Control: no-store\r\nConnection: close\r\n\r\n".encode() + body)
         try:

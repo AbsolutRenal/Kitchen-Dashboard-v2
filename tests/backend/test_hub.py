@@ -109,7 +109,7 @@ async def test_remote_needs_the_token_and_gets_a_full_state(h):
     st = await h.next_of(ws, "state")
     assert st["v"] == 1 and st["now"] == h.clock.t
     assert st["utcOffsetMin"] == __import__("time").localtime(h.clock.t / 1000).tm_gmtoff // 60
-    assert st["timers"] == [] and st["shopping"] == {"count": 0}
+    assert st["timers"] == [] and st["shopping"] == {"count": 0, "qrVersion": 0}
     assert st["music"]["playing"] is False and st["music"]["artVersion"] == 0
 
 
@@ -205,7 +205,7 @@ async def test_shopping_count_follows_the_list_flask_writes(h):
     with sqlite3.connect(h.db) as c:
         c.executemany("INSERT INTO shopping (text, done) VALUES (?, ?)", [("lait", 0), ("œufs", 0), ("sel", 1)])
     st = await h.next_of(ws, "state", timeout=3)
-    assert st["shopping"] == {"count": 2}, "only the items still to buy"
+    assert st["shopping"]["count"] == 2, "only the items still to buy"
 
 
 @run
@@ -346,3 +346,31 @@ def test_voice_ignores_what_whisper_writes_for_non_speech_and_silence():
     loud = bytearray(wav())
     loud[44:] = struct.pack("<h", 3000) * ((len(loud) - 44) // 2)
     assert not v.is_silent(bytes(loud))
+
+
+@run
+async def test_the_shopping_list_qr_code_for_the_remote_is_the_dashboards(h):
+    import qrcode
+    from routes.shopping import as_text
+    remote = await h.connect()
+    st = await h.next_of(remote, "state")
+    assert st["shopping"] == {"count": 0, "qrVersion": 0}
+    with sqlite3.connect(h.db) as c:
+        c.execute("INSERT INTO shopping (text, done) VALUES ('lait', 0)")
+        c.execute("INSERT INTO shopping (text, recipe, done) VALUES ('2 courgettes', 'Ratatouille', 0)")
+        c.execute("INSERT INTO shopping (text, done) VALUES ('pain', 1)")   # bought: not on the code
+    st = await h.next_of(remote, "state", lambda s: s["shopping"]["count"] == 2)
+    v = st["shopping"]["qrVersion"]
+    assert v > 0
+    body = await asyncio.to_thread(lambda: h.http(f"/api/remote/shopping-qr.bin?v={v}").read())
+    qr = qrcode.QRCode(border=0, error_correction=qrcode.constants.ERROR_CORRECT_L)
+    qr.add_data(as_text([{"text": "lait", "recipe": None, "done": False},
+                         {"text": "2 courgettes", "recipe": "Ratatouille", "done": False}]))
+    qr.make(fit=True)
+    m = qr.get_matrix()
+    n = body[0]
+    assert n == len(m) and len(body) == 1 + (n * n + 7) // 8
+    assert all(bool(body[1 + (y * n + x) // 8] & (0x80 >> ((y * n + x) % 8))) == m[y][x]
+               for y in range(n) for x in range(n))
+    with pytest.raises(urllib.error.HTTPError):
+        await asyncio.to_thread(lambda: h.http(f"/api/remote/shopping-qr.bin?v={v + 1}"))   # an old list

@@ -323,6 +323,9 @@ flowchart LR
   silent recording is not transcribed (whisper invents « [Musique] » in
   silence, in 16 s), and what whisper writes for non-speech ([Musique],
   (rires), ♪…) is dropped.
+  The remote also shows the list's QR code: the hub serves the dashboard's own
+  one (same text, error correction L) as modules on
+  `GET /api/remote/shopping-qr.bin?v=`, its version in the state.
 - **Timers:** the page applies a command at once and sends it to the hub,
   whose list then replaces its own; it proposes the ids, so a recipe step
   knows its timer straight away. Without the hub (backend restarting) the page
