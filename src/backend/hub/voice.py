@@ -36,11 +36,17 @@ def whisper_transcriber() -> Optional[Transcriber]:
     threads = str(min(4, os.cpu_count() or 1))
 
     def transcribe(wav: bytes) -> str:
+        # Speed on a Pi 4 (base q5_1, 3 s sentence): 10 s with the defaults, 3 s with a
+        # short audio window (whisper always reads 30 s otherwise; 50 per second, at
+        # least 512 ≈ 10 s), greedy decoding and flash attention.
+        seconds = max(0, len(wav) - 44) / 32000
+        ctx = str(min(1500, max(512, int(seconds * 50) + 100)))
         with tempfile.NamedTemporaryFile(suffix=".wav") as f:
             f.write(wav)
             f.flush()
             out = subprocess.run(
                 [str(cli), "-m", model, "-f", f.name, "-l", "fr", "-t", threads,
+                 "-bs", "1", "-bo", "1", "-ac", ctx, "-fa",
                  "--no-timestamps", "--no-prints", "--prompt", VOCABULARY],
                 capture_output=True, text=True, timeout=30)
         return " ".join(out.stdout.split())
