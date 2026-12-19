@@ -71,6 +71,30 @@ Useful commands on the Pi:
 | Back to the desktop | `sudo systemctl stop kitchen-kiosk` |
 | Spotify device missing | `sudo apt install libwidevinecdm0`, then restart the kiosk |
 
+## Voice shopping (Kitchen Remote): whisper.cpp on the Pi
+
+The hub transcribes the remote's dictations with whisper.cpp, run as a command
+on the Pi itself (no account, no network). Once, on the Pi:
+
+```bash
+sudo apt install -y cmake
+git clone --depth 1 https://github.com/ggml-org/whisper.cpp.git ~/whisper.cpp
+cd ~/whisper.cpp
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+nice -n 10 cmake --build build -j 3 --target whisper-cli    # about 5 min on a Pi 4
+sh ./models/download-ggml-model.sh base-q5_1                # 60 MB, multilingual
+```
+
+Nothing to restart: the hub looks for `~/whisper.cpp/build/bin/whisper-cli` and
+the `ggml-*.bin` model under `~/whisper.cpp/models` on each dictation
+(`KD_WHISPER_CLI`, `KD_WHISPER_MODEL` or `KD_WHISPER_DIR` to put them elsewhere).
+Without it, the remote says the dictation is not ready yet.
+
+Measured on the Pi 4 (December 2026): a 3 s French sentence takes **about 3 s**
+to transcribe (3.9 s from the remote's request to the answer) with the hub's
+settings (short audio window, greedy decoding, flash attention), against 10 s
+with whisper's defaults. A clear voice is transcribed word for word.
+
 ## Tests
 
 ```bash
