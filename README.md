@@ -319,7 +319,10 @@ flowchart LR
   commands go to the page, which plays. It reads the shopping count from the
   same database, and takes the remote's dictations on `POST /api/voice`: the
   WAV is transcribed by whisper.cpp on the Pi (`src/backend/hub/voice.py`),
-  the sentence split into items added to the list, with an undo token.
+  the sentence split into items added to the list, with an undo token. A
+  silent recording is not transcribed (whisper invents « [Musique] » in
+  silence, in 16 s), and what whisper writes for non-speech ([Musique],
+  (rires), ♪…) is dropped.
 - **Timers:** the page applies a command at once and sends it to the hub,
   whose list then replaces its own; it proposes the ids, so a recipe step
   knows its timer straight away. Without the hub (backend restarting) the page

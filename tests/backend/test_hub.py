@@ -335,3 +335,14 @@ async def test_voice_without_whisper_says_so(h):
     server.voice.WHISPER_DIR = h.db.parent / "no-whisper-here"
     status, answer = await h.post_voice(wav())
     assert status == 503 and answer["error"] == "no_transcriber"
+
+
+def test_voice_ignores_what_whisper_writes_for_non_speech_and_silence():
+    v = server.voice
+    assert v.items_from("[Musique]") == [] and v.items_from("(musique) ♪") == []
+    assert v.items_from("[Musique] Il faut du lait. *rires*") == ["lait"]
+    assert v.clean(" [Musique]\n du beurre ") == "du beurre"
+    assert v.is_silent(wav())
+    loud = bytearray(wav())
+    loud[44:] = struct.pack("<h", 3000) * ((len(loud) - 44) // 2)
+    assert not v.is_silent(bytes(loud))
